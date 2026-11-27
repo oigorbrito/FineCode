@@ -1,10 +1,7 @@
-import { calculateCost } from "../models.ts";
 import type {
 	ClassifierAnswer,
-	ClassifierApi,
 	ClassifierContext,
 	ClassifierFunction,
-	ClassifierModel,
 	ClassifierOptions,
 	ClassifierQuestion,
 	ClassifierResult,
@@ -12,26 +9,27 @@ import type {
 } from "../types.ts";
 import { formatProviderError, normalizeProviderError } from "../utils/error-body.ts";
 import { isRecord, postClassifierRequest, requiredNumber } from "./classifier-shared.ts";
+import { parsePiUsage } from "./json-request.ts";
 
 /**
- * pi-classifier API implementation.
+ * pi-decision API implementation.
  *
- * Sends pi's own classifier protocol directly to a backend: the request is a
- * single POST of `{ model, context, options }` to `<baseUrl>/classify`, and
- * a `200 OK` response is a completed `{ answers, usage? }` JSON object. Errors
+ * Sends pi's own decision protocol directly to a backend: the request is a
+ * single POST of `{ model, context, options }` to `<baseUrl>/decision`, and
+ * a `200 OK` response is a completed `{ answers, usage?, responseId? }` JSON object. Errors
  * use non-2xx HTTP statuses with the `{ error: { message, code?, details? } }`
  * envelope, matching `pi-messages`.
  */
 
-const LABEL = "Pi Classifier";
+const LABEL = "Pi Decision";
 
-export interface PiClassifierOptions extends ClassifierOptions {
+export interface PiDecisionOptions extends ClassifierOptions {
 	/** Optional session identifier for gateway correlation/analytics. */
 	sessionId?: string;
 }
 
-/** Wire request body sent by `pi-classifier` to `POST <baseUrl>/classify`. */
-export type PiClassifierRequest = {
+/** Wire request body sent by `pi-decision` to `POST <baseUrl>/decision`. */
+export type PiDecisionRequest = {
 	model: string;
 	context: ClassifierContext;
 	options?: {
@@ -39,15 +37,12 @@ export type PiClassifierRequest = {
 	};
 };
 
-/** Wire response body returned by a `pi-classifier` backend on `200 OK`. */
-export type PiClassifierResponse = {
+/** Wire response body returned by a `pi-decision` backend on `200 OK`. */
+export type PiDecisionResponse = {
 	answers: Record<string, ClassifierAnswer>;
 	usage?: Usage;
+	responseId?: string;
 };
-
-function finiteNonNegative(value: unknown): number {
-	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
-}
 
 function requiredUnitInterval(value: unknown, field: string): number {
 	const num = requiredNumber(LABEL, value, field);
@@ -55,41 +50,6 @@ function requiredUnitInterval(value: unknown, field: string): number {
 		throw new Error(`${LABEL} returned out-of-range ${field}: ${num}`);
 	}
 	return num;
-}
-
-function parseUsage(value: unknown, model: ClassifierModel<ClassifierApi>): Usage | undefined {
-	if (!isRecord(value) || (typeof value.input !== "number" && typeof value.output !== "number")) return undefined;
-	const input = finiteNonNegative(value.input);
-	const output = finiteNonNegative(value.output);
-	const cacheRead = finiteNonNegative(value.cacheRead);
-	const cacheWrite = finiteNonNegative(value.cacheWrite);
-	const totalTokens =
-		typeof value.totalTokens === "number" && Number.isFinite(value.totalTokens) && value.totalTokens >= 0
-			? value.totalTokens
-			: input + output + cacheRead + cacheWrite;
-	const usage: Usage = {
-		input,
-		output,
-		cacheRead,
-		cacheWrite,
-		totalTokens,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-	};
-	if (isRecord(value.cost) && typeof value.cost.total === "number" && Number.isFinite(value.cost.total)) {
-		usage.cost = {
-			input: finiteNonNegative(value.cost.input),
-			output: finiteNonNegative(value.cost.output),
-			cacheRead: finiteNonNegative(value.cost.cacheRead),
-			cacheWrite: finiteNonNegative(value.cost.cacheWrite),
-			total: finiteNonNegative(value.cost.total),
-			...(typeof value.cost.totalFromProvider === "boolean"
-				? { totalFromProvider: value.cost.totalFromProvider }
-				: {}),
-		};
-	} else {
-		calculateCost(model, usage);
-	}
-	return usage;
 }
 
 function parseProbabilities(value: unknown, id: string, criteria: Record<string, string>): Record<string, number> {
@@ -147,8 +107,8 @@ function parseAnswers(value: unknown, context: ClassifierContext): Record<string
 	);
 }
 
-/** Classification through pi's canonical `POST <baseUrl>/classify` protocol. */
-export const classify: ClassifierFunction<PiClassifierOptions> = async (model, context, options) => {
+/** Classification through pi's canonical `POST <baseUrl>/decision` protocol. */
+export const classify: ClassifierFunction<PiDecisionOptions> = async (model, context, options) => {
 	const output: ClassifierResult = {
 		api: model.api,
 		provider: model.provider,
@@ -159,13 +119,13 @@ export const classify: ClassifierFunction<PiClassifierOptions> = async (model, c
 	};
 
 	try {
-		if (model.api !== "pi-classifier") throw new Error(`Unsupported classifier API: ${model.api}`);
+		if (model.api !== "pi-decision") throw new Error(`Unsupported classifier API: ${model.api}`);
 		const images = context.images ?? [];
 		if (images.length > 0 && !model.input.includes("image")) {
 			throw new Error(`${LABEL} model ${model.id} does not support image input`);
 		}
-		const url = new URL("classify", `${model.baseUrl.replace(/\/+$/u, "")}/`);
-		const requestBody: PiClassifierRequest = {
+		const url = new URL("decision", `${model.baseUrl.replace(/\/+$/u, "")}/`);
+		const requestBody: PiDecisionRequest = {
 			model: model.id,
 			context: {
 				state: context.state,
@@ -176,7 +136,8 @@ export const classify: ClassifierFunction<PiClassifierOptions> = async (model, c
 		};
 		const body = await postClassifierRequest(LABEL, url, model, requestBody, options);
 		if (!isRecord(body)) throw new Error(`${LABEL} returned an unexpected response`);
-		const usage = parseUsage(body.usage, model);
+		if (typeof body.responseId === "string" && body.responseId) output.responseId = body.responseId;
+		const usage = parsePiUsage(body.usage, model);
 		if (usage) output.usage = usage;
 		output.answers = parseAnswers(body.answers, context);
 		return output;
