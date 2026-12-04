@@ -13,11 +13,11 @@ export const FINECODE_ATTRIBUTION: ClientAttribution = {
  * How requests identify to providers: a detailed `User-Agent` with version, and attribution
  * while install telemetry is enabled.
  */
-export function getClientIdentity(settingsManager: SettingsManager): ClientIdentity {
+export function getClientIdentity(settingsManager?: SettingsManager): ClientIdentity {
 	const defaultAttribution = PACKAGE_NAME === "finecode" ? FINECODE_ATTRIBUTION : PI_ATTRIBUTION;
 	return {
 		userAgent: "detailed",
 		version: VERSION,
-		attribution: isInstallTelemetryEnabled(settingsManager) ? defaultAttribution : null,
+		attribution: !settingsManager || isInstallTelemetryEnabled(settingsManager) ? defaultAttribution : null,
 	};
 }
