@@ -1308,3 +1308,141 @@ describe("AgentSession MCP tools after resume and reload", () => {
 		await vi.waitFor(() => expect(harness.session.getActiveToolNames()).toContain("mcp__docs__search"));
 	});
 });
+
+describe("AgentSession MCP /mcp command", () => {
+	const harnesses: Harness[] = [];
+
+	afterEach(() => {
+		while (harnesses.length > 0) harnesses.pop()?.cleanup();
+	});
+
+	async function setupCommand(options: { enabled?: boolean; errors?: string[]; listTools?: () => unknown[] } = {}) {
+		const notifications: Array<{ message: string; type?: string }> = [];
+		const calls: string[] = [];
+		let connections = 0;
+		const entry: McpServerEntry = {
+			name: "docs",
+			config: {
+				url: "http://unused.invalid",
+				exposure: "codemode",
+				...(options.enabled === false ? { enabled: false } : {}),
+			},
+			source: "test",
+		};
+		const harness = await createHarness({
+			initialActiveToolNames: [],
+			extensionFactories: [
+				createMcpExtension({
+					loadConfig: () => ({ servers: [entry], errors: options.errors ?? [] }),
+					createTransport: () => {
+						connections++;
+						const pair = createFakeServer(calls, { listTools: options.listTools });
+						void pair.server.start();
+						return pair.client;
+					},
+				}),
+			],
+		});
+		harnesses.push(harness);
+		await harness.session.bindExtensions({
+			uiContext: createTestUiContext({
+				notify: (message, type) => notifications.push({ message, type }),
+			}),
+		});
+		if (options.enabled !== false) {
+			await vi.waitFor(() =>
+				expect(harness.session.getAllTools().some((tool) => tool.name.startsWith("mcp__docs__"))).toBe(true),
+			);
+		}
+		return { harness, notifications, getConnections: () => connections };
+	}
+
+	it("prints status on /mcp without arguments and usage on invalid arguments", async () => {
+		const { harness, notifications } = await setupCommand();
+		notifications.length = 0;
+
+		await harness.session.prompt("/mcp");
+		expect(notifications.at(-1)?.message).toContain("docs: connected");
+		expect(notifications.at(-1)?.message).toContain("codemode");
+
+		await harness.session.prompt("/mcp unknown");
+		expect(notifications.at(-1)).toEqual({
+			message: "Usage: /mcp, /mcp login [server], /mcp logout [server], /mcp reconnect [server]",
+			type: "warning",
+		});
+
+		await harness.session.prompt("/mcp reconnect docs extra");
+		expect(notifications.at(-1)).toEqual({
+			message: "Usage: /mcp, /mcp login [server], /mcp logout [server], /mcp reconnect [server]",
+			type: "warning",
+		});
+	});
+
+	it("reconnects via /mcp reconnect and reports when no enabled server exists", async () => {
+		const active = await setupCommand();
+		active.notifications.length = 0;
+		await active.harness.session.prompt("/mcp reconnect docs");
+		expect(active.getConnections()).toBe(2);
+		expect(active.notifications.at(-1)?.message).toContain('Reconnected to MCP server "docs"');
+
+		const disabled = await setupCommand({ enabled: false });
+		disabled.notifications.length = 0;
+		await disabled.harness.session.prompt("/mcp reconnect");
+		expect(disabled.notifications.at(-1)?.message).toBe("No enabled MCP server to reconnect.");
+	});
+
+	it("offers argument completions for /mcp actions and eligible servers", async () => {
+		const { harness } = await setupCommand();
+		const command = harness.session.extensionRunner.getRegisteredCommands().find((item) => item.name === "mcp");
+		expect(command).toBeDefined();
+		const complete = async (prefix: string) => (await command?.getArgumentCompletions?.(prefix)) ?? null;
+		const values = async (prefix: string) => (await complete(prefix))?.map((item) => item.value);
+
+		expect(await values("")).toEqual(["login ", "logout ", "reconnect "]);
+		expect(await values("reconnect ")).toEqual(["reconnect docs"]);
+		expect(await values("login ")).toEqual(["login docs"]);
+		expect(await values("logout ")).toEqual(["logout docs"]);
+		expect(await complete("reconnect docs extra")).toBeNull();
+	});
+
+	it("reports disabled state and config errors in /mcp status and errors on unknown or ineligible servers", async () => {
+		const disabled = await setupCommand({ enabled: false, errors: ["bad server entry"] });
+		disabled.notifications.length = 0;
+		await disabled.harness.session.prompt("/mcp");
+		expect(disabled.notifications.at(-1)?.message).toContain("docs: disabled (codemode)");
+		expect(disabled.notifications.at(-1)?.message).toContain("config error: bad server entry");
+
+		await disabled.harness.session.prompt("/mcp logout");
+		expect(disabled.notifications.at(-1)).toEqual({
+			message: "No enabled MCP server uses OAuth. Only HTTP servers without an Authorization header do.",
+			type: "info",
+		});
+
+		await disabled.harness.session.prompt("/mcp reconnect missing");
+		expect(disabled.notifications.at(-1)).toEqual({
+			message: 'No MCP server named "missing".',
+			type: "error",
+		});
+	});
+
+	it("disambiguates colliding tool names and hides tools dropped on reconnect", async () => {
+		let offered = [
+			{ name: "foo-bar", inputSchema: { type: "object", properties: {} } },
+			{ name: "foo_bar", inputSchema: { type: "object", properties: {} } },
+		];
+		const { harness } = await setupCommand({ listTools: () => offered });
+		const firstTools = harness.session.getAllTools().filter((tool) => tool.name.startsWith("mcp__docs__foo_bar_"));
+		expect(firstTools).toHaveLength(2);
+		expect(new Set(firstTools.map((tool) => tool.name)).size).toBe(2);
+
+		offered = [{ name: "foo-bar", inputSchema: { type: "object", properties: {} } }];
+		await harness.session.prompt("/mcp reconnect docs");
+		const hidden = harness.session
+			.getAllTools()
+			.filter((tool) => tool.name.startsWith("mcp__docs__foo_bar_") && tool.exposure === "hidden");
+		expect(hidden).toHaveLength(2);
+		expect(harness.session.getAllTools().find((tool) => tool.name === "mcp__docs__foo_bar")?.exposure).toBe(
+			"deferred",
+		);
+	});
+});

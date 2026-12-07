@@ -15,6 +15,7 @@ import {
 	type OAuthClientInformationMixed,
 	type OAuthClientProvider,
 	type OAuthDiscoveryState,
+	OAuthError,
 	OAuthInsecureEndpointError,
 	OAuthIssuerMismatchError,
 	type OAuthTokens,
@@ -607,6 +608,105 @@ describe("MCP OAuth", () => {
 			},
 		};
 		expect(await run(refreshing)).toBe("/token");
+	});
+
+	it("returns REDIRECT on refreshOnly without a stored client without registering", async () => {
+		let registerCalls = 0;
+		const origin = await listen(async (request, response, serverOrigin) => {
+			const path = new URL(request.url ?? "/", serverOrigin).pathname;
+			if (path === "/.well-known/oauth-authorization-server") {
+				response.writeHead(200, { "content-type": "application/json" });
+				response.end(
+					JSON.stringify({
+						issuer: serverOrigin,
+						authorization_endpoint: `${serverOrigin}/authorize`,
+						token_endpoint: `${serverOrigin}/token`,
+						registration_endpoint: `${serverOrigin}/register`,
+						response_types_supported: ["code"],
+					}),
+				);
+				return;
+			}
+			if (path === "/register") {
+				registerCalls++;
+			}
+			response.writeHead(404).end();
+		});
+
+		const provider = new TestOAuthProvider("http://127.0.0.1/callback");
+		const result = await authorizeMcp(provider, { serverUrl: `${origin}/mcp`, refreshOnly: true });
+		expect(result).toBe("REDIRECT");
+		expect(registerCalls).toBe(0);
+		expect(provider.authorizationUrl).toBeUndefined();
+	});
+
+	it("rejects code exchange when the authorization redirect URI no longer matches", async () => {
+		let tokenCalls = 0;
+		const origin = await listen(async (request, response, serverOrigin) => {
+			const path = new URL(request.url ?? "/", serverOrigin).pathname;
+			if (path === "/token") tokenCalls++;
+			response.writeHead(404).end();
+		});
+
+		const provider = new TestOAuthProvider("http://127.0.0.1/new-callback");
+		provider.client = { client_id: "client-1" };
+		provider.verifier = "verifier-1";
+		provider.discovery = {
+			authorizationServerUrl: origin,
+			authorizationServerMetadata: {
+				issuer: origin,
+				authorization_endpoint: `${origin}/authorize`,
+				token_endpoint: `${origin}/token`,
+				response_types_supported: ["code"],
+			},
+		};
+
+		await expect(
+			authorizeMcp(provider, {
+				serverUrl: `${origin}/mcp`,
+				authorizationCode: "code-1",
+				authorizationRedirectUrl: "http://127.0.0.1/old-callback",
+			}),
+		).rejects.toThrow(/redirect URI/);
+		expect(tokenCalls).toBe(0);
+	});
+
+	it("falls back to REDIRECT only when refresh fails with server_error", async () => {
+		let errorCode = "server_error";
+		const origin = await listen(async (request, response, serverOrigin) => {
+			const path = new URL(request.url ?? "/", serverOrigin).pathname;
+			if (path === "/token") {
+				response.writeHead(500, { "content-type": "application/json" });
+				response.end(JSON.stringify({ error: errorCode, error_description: "boom" }));
+				return;
+			}
+			response.writeHead(404).end();
+		});
+
+		const createProvider = () => {
+			const provider = new TestOAuthProvider("http://127.0.0.1/callback");
+			provider.client = { client_id: "client-1" };
+			provider.tokenSet = { access_token: "a1", refresh_token: "r1", token_type: "Bearer" };
+			provider.discovery = {
+				authorizationServerUrl: origin,
+				authorizationServerMetadata: {
+					issuer: origin,
+					authorization_endpoint: `${origin}/authorize`,
+					token_endpoint: `${origin}/token`,
+					response_types_supported: ["code"],
+				},
+			};
+			return provider;
+		};
+
+		const fallbackProvider = createProvider();
+		expect(await authorizeMcp(fallbackProvider, { serverUrl: `${origin}/mcp` })).toBe("REDIRECT");
+		expect(fallbackProvider.authorizationUrl).toBeDefined();
+
+		errorCode = "access_denied";
+		const rejectedProvider = createProvider();
+		await expect(authorizeMcp(rejectedProvider, { serverUrl: `${origin}/mcp` })).rejects.toBeInstanceOf(OAuthError);
+		expect(rejectedProvider.authorizationUrl).toBeUndefined();
 	});
 });
 
