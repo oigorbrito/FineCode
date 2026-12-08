@@ -84,9 +84,10 @@ describe("applyAgentDirArg", () => {
 	});
 
 	it("sets the variable to the last --agent-dir", () => {
-		applyAgentDirArg(["--agent-dir", "/a", "--agent-dir", "/b"]);
+		// Multi-letter names: on Windows a lone `/b` is a Git Bash drive path (B:\), not a directory.
+		applyAgentDirArg(["--agent-dir", "/agents-a", "--agent-dir", "/agents-b"]);
 
-		expect(process.env[ENV_AGENT_DIR]).toBe(resolve("/b"));
+		expect(process.env[ENV_AGENT_DIR]).toBe(resolve("/agents-b"));
 	});
 
 	it("sets an absolute path, so a resume command does not depend on the directory it runs in", () => {

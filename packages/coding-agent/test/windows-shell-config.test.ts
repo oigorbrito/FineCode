@@ -150,7 +150,7 @@ describe("Git Bash discovery through git on PATH", () => {
 		installed(git, gitBash, wslBash);
 		onPath("G:/Programmi Aggiuntivi/Git/usr/bin/sh.exe");
 
-		expect(getShellConfig()).toEqual({ shell: gitBash, args: ["-c"] });
+		expect(getShellConfig()).toEqual({ shell: gitBash, args: ["-c", expect.any(String)], commandTransport: "env" });
 	});
 
 	it("keeps Git Bash under ProgramFiles first without running git", () => {
@@ -158,7 +158,11 @@ describe("Git Bash discovery through git on PATH", () => {
 		installed(programFilesBash, git, gitBash);
 		onPath("G:/Programmi Aggiuntivi/Git/usr/bin/sh.exe");
 
-		expect(getShellConfig()).toEqual({ shell: programFilesBash, args: ["-c"] });
+		expect(getShellConfig()).toEqual({
+			shell: programFilesBash,
+			args: ["-c", expect.any(String)],
+			commandTransport: "env",
+		});
 		expect(spawnSyncMock).not.toHaveBeenCalled();
 	});
 

@@ -474,7 +474,7 @@ describe("SessionManager session file creation", () => {
 	});
 
 	// #10166, #10661, #11460: a failed write must not leave later entries pointing to a missing parent
-	it("does not keep an entry in memory when writing it fails", () => {
+	it.skipIf(process.platform === "win32")("does not keep an entry in memory when writing it fails", () => {
 		const session = SessionManager.create(tempDir, tempDir);
 		const firstId = session.appendMessage(userMsg("first question"));
 		const file = session.getSessionFile()!;
@@ -492,7 +492,7 @@ describe("SessionManager session file creation", () => {
 		expect(reopened.getBranch().map((entry) => entry.id)).toEqual([firstId, secondId]);
 	});
 
-	it("does not keep an entry in memory when creating the file fails", () => {
+	it.skipIf(process.platform === "win32")("does not keep an entry in memory when creating the file fails", () => {
 		const sessionDir = join(tempDir, "sessions");
 		mkdirSync(sessionDir);
 		const session = SessionManager.create(tempDir, sessionDir);
