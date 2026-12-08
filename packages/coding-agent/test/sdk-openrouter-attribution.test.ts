@@ -1,17 +1,10 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	type Api,
-	type AssistantMessage,
-	createAssistantMessageEventStream,
-	type Model,
-	normalizeContext,
-	type ProviderHeaders,
-	type SimpleStreamOptions,
-} from "@earendil-works/pi-ai";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type Api, type Model, normalizeContext, type ProviderHeaders } from "@earendil-works/pi-ai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
+import { FINECODE_ATTRIBUTION } from "../src/core/client-identity.ts";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
@@ -59,29 +52,6 @@ describe("createAgentSession provider attribution headers", () => {
 		};
 	}
 
-	function createDoneStream() {
-		const stream = createAssistantMessageEventStream();
-		const message: AssistantMessage = {
-			role: "assistant",
-			content: [{ type: "text", text: "ok" }],
-			api: "openai-completions",
-			provider: "capture-provider",
-			model: "capture-model",
-			usage: {
-				input: 0,
-				output: 0,
-				cacheRead: 0,
-				cacheWrite: 0,
-				totalTokens: 0,
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-			},
-			stopReason: "stop",
-			timestamp: Date.now(),
-		};
-		stream.end(message);
-		return stream;
-	}
-
 	async function captureHeaders(
 		model: Model<Api>,
 		options: {
@@ -104,15 +74,19 @@ describe("createAgentSession provider attribution headers", () => {
 			},
 		});
 		const modelRegistry = await createInMemoryModelRegistry(authStorage);
-		let capturedOptions: SimpleStreamOptions | undefined;
+		// Attribution headers are added by the provider adapters, so read what goes on the wire.
+		const wireHeaders: { current?: Record<string, string> } = {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+				wireHeaders.current = Object.fromEntries(new Headers(init?.headers).entries());
+				return new Response("{}", { status: 500 });
+			}),
+		);
 
 		modelRegistry.registerProvider(model.provider, {
 			api: model.api,
 			headers: options.providerHeaders,
-			streamSimple: (_model, _context, providerOptions) => {
-				capturedOptions = providerOptions;
-				return createDoneStream();
-			},
 		});
 
 		const modelRuntime = getModelRuntime(modelRegistry);
@@ -135,9 +109,10 @@ describe("createAgentSession provider attribution headers", () => {
 				sessionId: session.sessionId,
 				...(options.requestHeaders ? { headers: options.requestHeaders } : {}),
 			});
-			await stream.result();
-			return capturedOptions?.headers;
+			await stream.result().catch(() => undefined);
+			return wireHeaders.current;
 		} finally {
+			vi.unstubAllGlobals();
 			session.dispose();
 			modelRegistry.unregisterProvider(model.provider);
 		}
@@ -146,9 +121,9 @@ describe("createAgentSession provider attribution headers", () => {
 	it("identifies FineCode in OpenRouter attribution without claiming the Pi website", async () => {
 		const headers = await captureHeaders(createModel("openrouter", "https://openrouter.ai/api/v1"));
 
-		expect(headers?.["HTTP-Referer"]).toBeUndefined();
-		expect(headers?.["X-OpenRouter-Title"]).toBe("FineCode");
-		expect(headers?.["X-OpenRouter-Categories"]).toBe("cli-agent");
+		expect(headers?.["http-referer"]).toBe(FINECODE_ATTRIBUTION.url);
+		expect(headers?.["x-openrouter-title"]).toBe("FineCode");
+		expect(headers?.["x-openrouter-categories"]).toBe("cli-agent");
 	});
 
 	it("does not add attribution headers when telemetry is disabled", async () => {
@@ -156,53 +131,53 @@ describe("createAgentSession provider attribution headers", () => {
 			telemetryEnabled: false,
 		});
 
-		expect(headers?.["HTTP-Referer"]).toBeUndefined();
-		expect(headers?.["X-OpenRouter-Title"]).toBeUndefined();
-		expect(headers?.["X-OpenRouter-Categories"]).toBeUndefined();
+		expect(headers?.["http-referer"]).toBeUndefined();
+		expect(headers?.["x-openrouter-title"]).toBeUndefined();
+		expect(headers?.["x-openrouter-categories"]).toBeUndefined();
 	});
 
 	it("identifies FineCode for custom providers routed through OpenRouter", async () => {
 		const headers = await captureHeaders(createModel("custom-openrouter", "https://openrouter.ai/api/v1"));
 
-		expect(headers?.["HTTP-Referer"]).toBeUndefined();
-		expect(headers?.["X-OpenRouter-Title"]).toBe("FineCode");
-		expect(headers?.["X-OpenRouter-Categories"]).toBe("cli-agent");
+		expect(headers?.["http-referer"]).toBe(FINECODE_ATTRIBUTION.url);
+		expect(headers?.["x-openrouter-title"]).toBe("FineCode");
+		expect(headers?.["x-openrouter-categories"]).toBe("cli-agent");
 	});
 
 	it("preserves legacy OpenRouter base URL matching with FineCode attribution", async () => {
-		const headers = await captureHeaders(createModel("custom-openrouter", "not-a-url-openrouter.ai"));
+		const headers = await captureHeaders(createModel("custom-openrouter", "https://legacy.example/openrouter.ai/v1"));
 
-		expect(headers?.["HTTP-Referer"]).toBeUndefined();
-		expect(headers?.["X-OpenRouter-Title"]).toBe("FineCode");
-		expect(headers?.["X-OpenRouter-Categories"]).toBe("cli-agent");
+		expect(headers?.["http-referer"]).toBe(FINECODE_ATTRIBUTION.url);
+		expect(headers?.["x-openrouter-title"]).toBe("FineCode");
+		expect(headers?.["x-openrouter-categories"]).toBe("cli-agent");
 	});
 
 	it("lets provider and request headers override the defaults", async () => {
 		const headers = await captureHeaders(createModel("openrouter", "https://openrouter.ai/api/v1"), {
 			providerHeaders: {
-				"HTTP-Referer": "https://provider.example",
-				"X-OpenRouter-Categories": "provider-category",
+				"http-referer": "https://provider.example",
+				"x-openrouter-categories": "provider-category",
 			},
 			requestHeaders: {
-				"X-OpenRouter-Title": "request-title",
+				"x-openrouter-title": "request-title",
 			},
 		});
 
-		expect(headers?.["HTTP-Referer"]).toBe("https://provider.example");
-		expect(headers?.["X-OpenRouter-Title"]).toBe("request-title");
-		expect(headers?.["X-OpenRouter-Categories"]).toBe("provider-category");
+		expect(headers?.["http-referer"]).toBe("https://provider.example");
+		expect(headers?.["x-openrouter-title"]).toBe("request-title");
+		expect(headers?.["x-openrouter-categories"]).toBe("provider-category");
 	});
 
 	it("identifies FineCode on direct NVIDIA NIM endpoints", async () => {
 		const headers = await captureHeaders(createModel("custom-nim", "https://integrate.api.nvidia.com/v1"));
 
-		expect(headers?.["X-BILLING-INVOKE-ORIGIN"]).toBe("FineCode");
+		expect(headers?.["x-billing-invoke-origin"]).toBe("FineCode");
 	});
 
 	it("identifies FineCode for the NVIDIA provider", async () => {
 		const headers = await captureHeaders(createModel("nvidia", "https://example.test/v1"));
 
-		expect(headers?.["X-BILLING-INVOKE-ORIGIN"]).toBe("FineCode");
+		expect(headers?.["x-billing-invoke-origin"]).toBe("FineCode");
 	});
 
 	it("does not add NVIDIA NIM attribution headers when telemetry is disabled", async () => {
@@ -210,20 +185,20 @@ describe("createAgentSession provider attribution headers", () => {
 			telemetryEnabled: false,
 		});
 
-		expect(headers?.["X-BILLING-INVOKE-ORIGIN"]).toBeUndefined();
+		expect(headers?.["x-billing-invoke-origin"]).toBeUndefined();
 	});
 
 	it("lets provider and request headers override NVIDIA NIM defaults", async () => {
 		const headers = await captureHeaders(createModel("nvidia", "https://integrate.api.nvidia.com/v1"), {
 			providerHeaders: {
-				"X-BILLING-INVOKE-ORIGIN": "Provider",
+				"x-billing-invoke-origin": "Provider",
 			},
 			requestHeaders: {
-				"X-BILLING-INVOKE-ORIGIN": "Request",
+				"x-billing-invoke-origin": "Request",
 			},
 		});
 
-		expect(headers?.["X-BILLING-INVOKE-ORIGIN"]).toBe("Request");
+		expect(headers?.["x-billing-invoke-origin"]).toBe("Request");
 	});
 
 	it("does not add NVIDIA NIM attribution headers for NVIDIA models routed through OpenRouter", async () => {
@@ -231,9 +206,9 @@ describe("createAgentSession provider attribution headers", () => {
 			createModel("openrouter", "https://openrouter.ai/api/v1", "nvidia/nemotron-3-super-120b-a12b"),
 		);
 
-		expect(headers?.["HTTP-Referer"]).toBeUndefined();
-		expect(headers?.["X-OpenRouter-Title"]).toBe("FineCode");
-		expect(headers?.["X-BILLING-INVOKE-ORIGIN"]).toBeUndefined();
+		expect(headers?.["http-referer"]).toBe(FINECODE_ATTRIBUTION.url);
+		expect(headers?.["x-openrouter-title"]).toBe("FineCode");
+		expect(headers?.["x-billing-invoke-origin"]).toBeUndefined();
 	});
 
 	it("does not add NVIDIA NIM attribution headers for NVIDIA models routed through Vercel AI Gateway", async () => {
@@ -241,7 +216,7 @@ describe("createAgentSession provider attribution headers", () => {
 			createModel("vercel-ai-gateway", "https://ai-gateway.vercel.sh/v1", "nvidia/nemotron-3-super-120b-a12b"),
 		);
 
-		expect(headers?.["X-BILLING-INVOKE-ORIGIN"]).toBeUndefined();
+		expect(headers?.["x-billing-invoke-origin"]).toBeUndefined();
 	});
 
 	it("uses the FineCode user agent for Cloudflare provider attribution", async () => {
@@ -249,7 +224,7 @@ describe("createAgentSession provider attribution headers", () => {
 			createModel("cloudflare-workers-ai", "https://api.cloudflare.com/client/v4/accounts/test/ai/run/model"),
 		);
 
-		expect(headers?.["User-Agent"]).toBe("finecode-coding-agent");
+		expect(headers?.["user-agent"]).toBe("finecode-coding-agent");
 	});
 
 	it("adds OpenCode session headers", async () => {
@@ -258,7 +233,7 @@ describe("createAgentSession provider attribution headers", () => {
 		});
 
 		expect(headers?.["x-opencode-session"]).toBe("opencode-session");
-		expect(headers?.["x-opencode-client"]).toBe("finecode");
+		expect(headers?.["x-opencode-client"]).toBe(FINECODE_ATTRIBUTION.name);
 	});
 
 	it("lets configured OpenCode headers override the defaults", async () => {
