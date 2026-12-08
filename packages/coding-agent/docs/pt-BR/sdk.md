@@ -51,7 +51,7 @@ const { session } = await createAgentSession({
 });
 ```
 
-Consulte o [exemplo verificado de sessões](../../examples/sdk/11-sessions.ts) para criar, abrir, continuar, listar e ramificar sessões. [Formato de arquivo de sessão](../session-format.md) define o contrato JSONL persistido, e [Tipos de mensagem](../message-types.md) define os valores da transcrição. Para métodos e assinaturas exatos, use as declarações TypeScript exportadas ou [`session-manager.ts`](../../src/core/session-manager.ts).
+Consulte o [exemplo verificado de sessões](../../examples/sdk/11-sessions.ts) para criar, abrir, continuar, listar e ramificar sessões. [Formato de arquivo de sessão](session-format.md) define o contrato JSONL persistido, e [Tipos de mensagem](message-types.md) define os valores da transcrição. Para métodos e assinaturas exatos, use as declarações TypeScript exportadas ou [`session-manager.ts`](../../src/core/session-manager.ts).
 
 `cwd` seleciona o workspace usado para descobrir recursos do projeto, arquivos de contexto, agrupar sessões e definir os caminhos das ferramentas integradas. Informe-o explicitamente quando o destino for diferente de `process.cwd()`.
 
@@ -144,6 +144,6 @@ Consulte os exemplos focados de [modelos](../../examples/sdk/02-custom-model.ts)
 
 - [Escolha um modelo](models.md) aborda a seleção de modelos e endpoints compatíveis; [Provedores](providers.md) aborda credenciais e configurações específicas de cada provedor.
 - [Configuração](configuration.md) explica a descoberta normal e as configurações; [Configurações](settings.md) lista todas as opções.
-- [Sessões e contexto](sessions.md) explica o comportamento de sessões; [Formato de sessão](../session-format.md) define as entradas persistidas; [Tipos de mensagem](../message-types.md) define os valores compartilhados da transcrição.
+- [Sessões e contexto](sessions.md) explica o comportamento de sessões; [Formato de sessão](session-format.md) define as entradas persistidas; [Tipos de mensagem](message-types.md) define os valores compartilhados da transcrição.
 - [Extensões](extensions.md), [Skills](skills.md) e [Modelos de prompt](prompt-templates.md) documentam recursos fornecidos por um `ResourceLoader`.
 - [Integração com a CLI](cli-integration.md) aborda alternativas print, JSON e RPC para uma integração SDK no mesmo processo.

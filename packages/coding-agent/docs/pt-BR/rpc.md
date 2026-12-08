@@ -19,7 +19,7 @@ finecode --mode rpc --no-session
 
 As opções normais da CLI continuam selecionando a pasta de trabalho, o modelo, as ferramentas, os recursos e o comportamento das sessões. Entre as opções comuns estão `--provider`, `--model`, `--name`, `--no-session` e `--session-dir`. Consulte [Linha de comando](cli.md) para ver a interface completa e específica da versão; `finecode --help` é a referência definitiva da versão instalada.
 
-O modo RPC rejeita argumentos de prompt `@file`. Envie prompts pelo comando [`prompt`](../rpc-commands.md#prompt).
+O modo RPC rejeita argumentos de prompt `@file`. Envie prompts pelo comando [`prompt`](rpc-commands.md#prompt).
 
 ## Registros do protocolo
 
@@ -32,7 +32,7 @@ O protocolo tem quatro famílias de registros:
 | stdout | Evento da sessão | Transmite atividade de execução, mensagens, ferramentas, filas, compactação e novas tentativas |
 | Ambos | Registro de interface de extensão | Encaminha interações compatíveis entre o FineCode e o cliente |
 
-Consulte [Comandos RPC](../rpc-commands.md), [Fluxo de eventos JSON](../json.md) e [Interface RPC de extensões](../rpc-extension-ui.md) para ver as definições oficiais dos registros.
+Consulte [Comandos RPC](rpc-commands.md), [Fluxo de eventos JSON](json.md) e [Interface RPC de extensões](rpc-extension-ui.md) para ver as definições oficiais dos registros.
 
 ### Correlacione comandos e respostas
 
@@ -45,7 +45,7 @@ Todo comando aceita um `id` opcional do tipo string. A resposta correspondente r
 
 Use IDs únicos sempre que puder haver mais de um comando em andamento. Como o tratamento dos comandos é assíncrono, correlacione-os pelo ID, não pela ordem das respostas.
 
-Em geral, eventos de sessão não têm ID de comando porque descrevem atividade da sessão. `bash_execution_update` é a exceção: se o comando [`bash`](../rpc-commands.md#bash) de origem tiver um ID, os eventos de saída repetem esse ID.
+Em geral, eventos de sessão não têm ID de comando porque descrevem atividade da sessão. `bash_execution_update` é a exceção: se o comando [`bash`](rpc-commands.md#bash) de origem tiver um ID, os eventos de saída repetem esse ID.
 
 Um `extension_ui_response` usa o ID fornecido por `extension_ui_request`. Ele não gera uma resposta normal de comando.
 
@@ -66,9 +66,9 @@ Uma resposta bem-sucedida a `prompt` significa que o prompt foi aceito, enfileir
 {"id":"req-2","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
 ```
 
-`data.disposition` informa o que aconteceu com o prompt. Se for `"handled"`, nenhuma execução foi iniciada para esse prompt; portanto, não aguarde `agent_settled`. Consulte [Comandos RPC](../rpc-commands.md#prompt) para ver todos os valores possíveis.
+`data.disposition` informa o que aconteceu com o prompt. Se for `"handled"`, nenhuma execução foi iniciada para esse prompt; portanto, não aguarde `agent_settled`. Consulte [Comandos RPC](rpc-commands.md#prompt) para ver todos os valores possíveis.
 
-Continue consumindo [eventos](../json.md) após essa resposta. `agent_end` marca o fim de uma execução de baixo nível do agente, mas ainda podem ocorrer novas tentativas, recuperação de excesso de contexto, compactação, orientação ou trabalho de acompanhamento. Aguarde `agent_settled` quando o cliente precisar saber que o FineCode não continuará automaticamente.
+Continue consumindo [eventos](json.md) após essa resposta. `agent_end` marca o fim de uma execução de baixo nível do agente, mas ainda podem ocorrer novas tentativas, recuperação de excesso de contexto, compactação, orientação ou trabalho de acompanhamento. Aguarde `agent_settled` quando o cliente precisar saber que o FineCode não continuará automaticamente.
 
 Inscreva-se antes de enviar um prompt para evitar perder uma conclusão rápida. `RpcClient.promptAndWait()` faz isso internamente. Se usar chamadas separadas de `RpcClient`, instale o listener antes de `prompt()` e chame `waitForIdle()` somente enquanto houver uma execução ativa.
 
@@ -137,11 +137,11 @@ Para clientes TypeScript mantidos pelo projeto, use o [exemplo de cliente RPC](.
 
 Os links para o código-fonte do Pi upstream abaixo são referências de implementação e podem diferir deste checkout do FineCode.
 
-- [Comandos RPC](../rpc-commands.md): todos os comandos de stdin e suas respostas
-- [Fluxo de eventos JSON](../json.md): eventos de sessão compartilhados em stdout e reconstrução de transmissões
-- [Interface RPC de extensões](../rpc-extension-ui.md): diálogos, notificações, respostas e limitações
-- [Tipos de mensagem](../message-types.md): mensagens e blocos de conteúdo usados por respostas e eventos
-- [Formato de arquivo de sessão](../session-format.md): entradas retornadas por comandos de sessão
+- [Comandos RPC](rpc-commands.md): todos os comandos de stdin e suas respostas
+- [Fluxo de eventos JSON](json.md): eventos de sessão compartilhados em stdout e reconstrução de transmissões
+- [Interface RPC de extensões](rpc-extension-ui.md): diálogos, notificações, respostas e limitações
+- [Tipos de mensagem](message-types.md): mensagens e blocos de conteúdo usados por respostas e eventos
+- [Formato de arquivo de sessão](session-format.md): entradas retornadas por comandos de sessão
 - [`rpc-types.ts`](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/modes/rpc/rpc-types.ts): definições TypeScript do protocolo exportadas pelo upstream Pi
 - [`RpcClient`](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/modes/rpc/rpc-client.ts): implementação do cliente de subprocesso upstream
 
@@ -183,15 +183,15 @@ As referências detalhadas que antes estavam nesta página agora têm páginas p
 <a id="set_session_name"></a>
 <a id="get_commands"></a>
 
-Os detalhes dos comandos estão em [Comandos RPC](../rpc-commands.md).
+Os detalhes dos comandos estão em [Comandos RPC](rpc-commands.md).
 
 <a id="message_update-streaming"></a>
 <a id="bash_execution_update"></a>
 <a id="compaction_start--compaction_end"></a>
 <a id="summarization_retry_scheduled--summarization_retry_attempt_start--summarization_retry_finished"></a>
 
-Os detalhes dos eventos estão em [Fluxo de eventos JSON](../json.md).
+Os detalhes dos eventos estão em [Fluxo de eventos JSON](json.md).
 
 <a id="extension-ui-protocol"></a>
 
-Os detalhes das interações de extensões estão em [Interface RPC de extensões](../rpc-extension-ui.md).
+Os detalhes das interações de extensões estão em [Interface RPC de extensões](rpc-extension-ui.md).
