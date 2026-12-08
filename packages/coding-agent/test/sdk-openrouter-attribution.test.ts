@@ -219,12 +219,14 @@ describe("createAgentSession provider attribution headers", () => {
 		expect(headers?.["x-billing-invoke-origin"]).toBeUndefined();
 	});
 
-	it("uses the FineCode user agent for Cloudflare provider attribution", async () => {
+	// Upstream sends its detailed User-Agent to Cloudflare (CHANGELOG 1.7.0). FineCode keeps that
+	// behavior, so its requests identify as pi in the User-Agent; attribution headers stay FineCode's.
+	it("sends the detailed User-Agent to Cloudflare, as upstream does", async () => {
 		const headers = await captureHeaders(
 			createModel("cloudflare-workers-ai", "https://api.cloudflare.com/client/v4/accounts/test/ai/run/model"),
 		);
 
-		expect(headers?.["user-agent"]).toBe("finecode-coding-agent");
+		expect(headers?.["user-agent"]).toMatch(/^pi\/\S+ \(/);
 	});
 
 	it("adds OpenCode session headers", async () => {
