@@ -176,6 +176,5 @@ As extensões integradas são identificadas em `extensions` como `builtin:mcp`, 
 | Configuração | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `collapseChangelog` | boolean | `false` | Mostra um changelog resumido após uma atualização. |
-| `enableInstallTelemetry` | boolean | `true` | Habilita o envio anônimo de relatórios de instalação/atualização para builds do Pi e determinados cabeçalhos de atribuição de provedores. O FineCode não envia relatórios de instalação ao Pi upstream; na interface de configurações do FineCode, esta opção é chamada `Provider attribution` e controla os cabeçalhos compatíveis dos provedores FineCode. Não controla as verificações de atualização. |
 | `enableAnalytics` | boolean | `false` | Aceita compartilhar dados de análise. Atualmente, só é usado pela configuração experimental da primeira execução. |
 | `warnings.anthropicExtraUsage` | boolean | `true` | Avisa quando a autenticação por assinatura Anthropic pode usar consumo extra pago. |

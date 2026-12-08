@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking Changes
+
+- Removed install telemetry: the `enableInstallTelemetry` setting and the `PI_TELEMETRY` variable are gone. Provider attribution (FineCode headers) is now always sent; there is no setting to disable it.
+
 ## [0.0.1] - 2026-11-24
 
 ### Added

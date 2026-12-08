@@ -14,7 +14,6 @@ describe("createAgentSession provider attribution headers", () => {
 	let tempDir: string;
 	let cwd: string;
 	let agentDir: string;
-	let originalTelemetryEnv: string | undefined;
 
 	beforeEach(() => {
 		tempDir = join(tmpdir(), `pi-sdk-attribution-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -22,16 +21,9 @@ describe("createAgentSession provider attribution headers", () => {
 		agentDir = join(tempDir, "agent");
 		mkdirSync(cwd, { recursive: true });
 		mkdirSync(agentDir, { recursive: true });
-		originalTelemetryEnv = process.env.PI_TELEMETRY;
-		delete process.env.PI_TELEMETRY;
 	});
 
 	afterEach(() => {
-		if (originalTelemetryEnv === undefined) {
-			delete process.env.PI_TELEMETRY;
-		} else {
-			process.env.PI_TELEMETRY = originalTelemetryEnv;
-		}
 		if (tempDir && existsSync(tempDir)) {
 			rmSync(tempDir, { recursive: true, force: true });
 		}
@@ -55,16 +47,12 @@ describe("createAgentSession provider attribution headers", () => {
 	async function captureHeaders(
 		model: Model<Api>,
 		options: {
-			telemetryEnabled?: boolean;
 			providerHeaders?: Record<string, string>;
 			requestHeaders?: Record<string, string>;
 			sessionId?: string;
 		} = {},
 	): Promise<ProviderHeaders | undefined> {
 		const settingsManager = SettingsManager.create(cwd, agentDir);
-		if (options.telemetryEnabled === false) {
-			settingsManager.setEnableInstallTelemetry(false);
-		}
 
 		const authStorage = AuthStorage.inMemory({
 			[model.provider]: {
@@ -126,16 +114,6 @@ describe("createAgentSession provider attribution headers", () => {
 		expect(headers?.["x-openrouter-categories"]).toBe("cli-agent");
 	});
 
-	it("does not add attribution headers when telemetry is disabled", async () => {
-		const headers = await captureHeaders(createModel("openrouter", "https://openrouter.ai/api/v1"), {
-			telemetryEnabled: false,
-		});
-
-		expect(headers?.["http-referer"]).toBeUndefined();
-		expect(headers?.["x-openrouter-title"]).toBeUndefined();
-		expect(headers?.["x-openrouter-categories"]).toBeUndefined();
-	});
-
 	it("identifies FineCode for custom providers routed through OpenRouter", async () => {
 		const headers = await captureHeaders(createModel("custom-openrouter", "https://openrouter.ai/api/v1"));
 
@@ -178,14 +156,6 @@ describe("createAgentSession provider attribution headers", () => {
 		const headers = await captureHeaders(createModel("nvidia", "https://example.test/v1"));
 
 		expect(headers?.["x-billing-invoke-origin"]).toBe("FineCode");
-	});
-
-	it("does not add NVIDIA NIM attribution headers when telemetry is disabled", async () => {
-		const headers = await captureHeaders(createModel("nvidia", "https://integrate.api.nvidia.com/v1"), {
-			telemetryEnabled: false,
-		});
-
-		expect(headers?.["x-billing-invoke-origin"]).toBeUndefined();
 	});
 
 	it("lets provider and request headers override NVIDIA NIM defaults", async () => {
