@@ -4,7 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { shouldRunFirstTimeSetup } from "../src/cli/startup-ui.ts";
-import { ENV_AGENT_DIR } from "../src/config.ts";
+import { ENV_AGENT_DIR, PACKAGE_NAME } from "../src/config.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import {
@@ -41,8 +41,16 @@ describe("shouldRunFirstTimeSetup", () => {
 		}
 	});
 
-	it("returns true when experimental, default agent dir, and no settings.json", () => {
-		expect(shouldRunFirstTimeSetup(settingsPath)).toBe(true);
+	// Only the official pi distribution runs first-time setup.
+	it.skipIf(PACKAGE_NAME === "finecode")(
+		"returns true when experimental, default agent dir, and no settings.json",
+		() => {
+			expect(shouldRunFirstTimeSetup(settingsPath)).toBe(true);
+		},
+	);
+
+	it.skipIf(PACKAGE_NAME !== "finecode")("returns false for FineCode, which is not the official distribution", () => {
+		expect(shouldRunFirstTimeSetup(settingsPath)).toBe(false);
 	});
 
 	it("returns false when experimental features are disabled", () => {

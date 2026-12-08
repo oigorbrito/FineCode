@@ -12,12 +12,16 @@ import {
 	type SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { VERSION } from "../src/config.ts";
+import { PACKAGE_NAME, VERSION } from "../src/config.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";
+import { FINECODE_ATTRIBUTION } from "../src/core/client-identity.ts";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { createInMemoryModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
+
+/** The attribution this build sends: FineCode's own, or pi's. */
+const BUILD_ATTRIBUTION = PACKAGE_NAME === "finecode" ? FINECODE_ATTRIBUTION : PI_ATTRIBUTION;
 
 describe("createAgentSession client identity", () => {
 	let tempDir: string;
@@ -127,18 +131,18 @@ describe("createAgentSession client identity", () => {
 		}
 	}
 
-	it("identifies pi with a detailed User-Agent and attribution as a CLI agent", async () => {
+	it("identifies the app with a detailed User-Agent and attribution as a CLI agent", async () => {
 		const model = createModel("openrouter", "https://openrouter.ai/api/v1");
 		const options = await captureOptions(model);
 
 		expect(options?.identity).toEqual({
 			userAgent: "detailed",
 			version: VERSION,
-			attribution: PI_ATTRIBUTION,
+			attribution: BUILD_ATTRIBUTION,
 		});
 		expect(getAttributionHeaders(model, options?.identity)).toEqual({
-			"HTTP-Referer": "https://pi.dev",
-			"X-OpenRouter-Title": "pi",
+			"HTTP-Referer": BUILD_ATTRIBUTION.url,
+			"X-OpenRouter-Title": BUILD_ATTRIBUTION.name,
 			"X-OpenRouter-Categories": "cli-agent",
 		});
 	});
@@ -149,16 +153,16 @@ describe("createAgentSession client identity", () => {
 		expect(nvidiaOptions?.identity).toEqual({
 			userAgent: "detailed",
 			version: VERSION,
-			attribution: PI_ATTRIBUTION,
+			attribution: BUILD_ATTRIBUTION,
 		});
 		expect(getAttributionHeaders(nvidiaModel, nvidiaOptions?.identity)).toEqual({
-			"X-BILLING-INVOKE-ORIGIN": "Pi",
+			"X-BILLING-INVOKE-ORIGIN": BUILD_ATTRIBUTION.name.charAt(0).toUpperCase() + BUILD_ATTRIBUTION.name.slice(1),
 		});
 
 		const opencodeModel = createModel("opencode", "https://opencode.ai/zen/v1");
 		const opencodeOptions = await captureOptions(opencodeModel);
 		expect(getAttributionHeaders(opencodeModel, opencodeOptions?.identity)).toEqual({
-			"x-opencode-client": "pi",
+			"x-opencode-client": BUILD_ATTRIBUTION.name,
 		});
 	});
 
