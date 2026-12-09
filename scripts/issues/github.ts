@@ -1,24 +1,9 @@
-// Local copy of the repository's issues and pull requests, synced incrementally with the gh CLI.
+// Local copy of the repository's pull requests, synced incrementally with the gh CLI.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { isDeepStrictEqual } from "node:util";
 
 export const REPO = "earendil-works/pi";
 const MAX_BODY = 16_000;
-
-export interface Issue {
-	number: number;
-	title: string;
-	body: string;
-	state: "open" | "closed";
-	stateReason: string | null;
-	labels: string[];
-	author: string;
-	association: string;
-	createdAt: string;
-	updatedAt: string;
-	comments: number;
-}
 
 export type PullRequestDecisionStatus = "pending" | "port" | "adapt" | "decline";
 
@@ -86,11 +71,12 @@ export interface PullRequest {
 
 interface CorpusFile {
 	syncedAt: string;
-	issues: Record<string, Issue>;
 	pullRequests?: Record<string, PullRequest>;
 }
 
-interface IssueSyncRecord extends Issue {
+/** Issues are read only to find the pull requests that changed; their content is not kept. */
+interface IssueSyncRecord {
+	number: number;
 	isPullRequest: boolean;
 }
 
@@ -122,8 +108,7 @@ const TIMELINE_EVENT_TYPES: Record<string, PullRequestEvent["type"]> = {
 	unlabeled: "unlabeled",
 };
 
-const ISSUE_FIELDS =
-	'{number, title, body: (.body // ""), state, stateReason: .state_reason, labels: [.labels[].name], author: .user.login, association: .author_association, createdAt: .created_at, updatedAt: .updated_at, comments, isPullRequest: (.pull_request != null)}';
+const ISSUE_SYNC_FIELDS = '{number, isPullRequest: (.pull_request != null)}';
 const PULL_REQUEST_FIELDS =
 	'{number, title, body: (.body // ""), state, draft, merged: (.merged_at != null), mergedAt: .merged_at, closedAt: .closed_at, labels: [.labels[].name], author: .user.login, association: .author_association, createdAt: .created_at, updatedAt: .updated_at, comments, headRef: .head.ref, headSha: .head.sha, baseRef: .base.ref, baseSha: .base.sha, mergeCommitSha: .merge_commit_sha, htmlUrl: .html_url}';
 const PULL_REQUEST_COMMIT_FIELDS =
@@ -218,23 +203,17 @@ export class Corpus {
 		this.api = api;
 		this.data = existsSync(path)
 			? (JSON.parse(readFileSync(path, "utf8")) as CorpusFile)
-			: { syncedAt: new Date(Date.now() - initialDays * 86_400_000).toISOString(), issues: {}, pullRequests: {} };
+			: { syncedAt: new Date(Date.now() - initialDays * 86_400_000).toISOString(), pullRequests: {} };
 		this.data.pullRequests ??= {};
+		// Corpora saved by earlier versions also hold issue content; it is dropped on the next save.
+		delete (this.data as { issues?: unknown }).issues;
 	}
 
 	get syncedAt(): string {
 		return this.data.syncedAt;
 	}
 
-	get(number: number): Issue | undefined {
-		return this.data.issues[number];
-	}
-
-	all(): Issue[] {
-		return Object.values(this.data.issues);
-	}
-
-	/** Fetch changed issues incrementally and refresh open PRs without writing to GitHub. */
+	/** Find the pull requests that changed through the issues endpoint, and refresh open PRs, without writing to GitHub. */
 	async sync(): Promise<number> {
 		const startedAt = new Date(Date.now() - 60_000).toISOString();
 		const historySince = new Date(Date.parse(this.data.syncedAt) - 60_000).toISOString();
@@ -256,21 +235,13 @@ export class Corpus {
 				"direction=asc",
 				"--paginate",
 				"--jq",
-				`.[] | ${ISSUE_FIELDS}`,
+				`.[] | ${ISSUE_SYNC_FIELDS}`,
 			]),
 		);
 		const changedPullRequests = new Set<number>();
 		let count = 0;
 		for (const record of issueRecords) {
-			if (record.isPullRequest) {
-				changedPullRequests.add(record.number);
-				continue;
-			}
-			const { isPullRequest: _isPullRequest, ...issue } = record;
-			issue.body = truncateBody(issue.body);
-			const unchanged = isDeepStrictEqual(this.data.issues[issue.number], issue);
-			this.data.issues[issue.number] = issue;
-			if (!unchanged) count++;
+			if (record.isPullRequest) changedPullRequests.add(record.number);
 		}
 
 		const openPullRequests = parseJsonLines<PullRequestSnapshot>(
