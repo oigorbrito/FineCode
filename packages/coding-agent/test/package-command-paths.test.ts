@@ -781,6 +781,27 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 		}
 	});
 
+	// Regression: a FineCode build with an installer-managed root must not activate a pi.dev release.
+	it.skipIf(PACKAGE_NAME !== "finecode")("never takes the pi.dev managed path for FineCode", async () => {
+		const targetVersion = getNewerPatchVersion();
+		const { managedRoot, npmRecordPath } = prepareManagedInstall(targetVersion);
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === FINECODE_LATEST_VERSION_URL) return Response.json(latestReleaseBody(targetVersion));
+			throw new Error(`Unexpected fetch: ${url}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await runPackageCommandDirectly(["update", "--self"]);
+
+		const urls = fetchMock.mock.calls.map(([input]) => String(input));
+		expect(urls.some((url) => url.includes("/api/installer/"))).toBe(false);
+		expect(readFileSync(join(managedRoot, "current-version"), "utf8")).toBe(`${VERSION}\n`);
+		expect(existsSync(npmRecordPath)).toBe(false);
+	});
+
 	// Regression: `update --self` read pi.dev's channel, so a FineCode build could install pi's package.
 	it.skipIf(PACKAGE_NAME !== "finecode")("checks only the FineCode release channel during self-update", async () => {
 		const fetchMock = vi.fn(async (_input: string | URL | Request) => Response.json(latestReleaseBody(VERSION)));
@@ -891,7 +912,8 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 		},
 	);
 
-	it("rejects a concurrent managed update", async () => {
+	// Managed installs are provisioned and updated from the pi.dev installer, which serves only pi releases.
+	it.skipIf(PACKAGE_NAME === "finecode")("rejects a concurrent managed update", async () => {
 		const targetVersion = getNewerPatchVersion();
 		const { managedRoot, npmRecordPath } = prepareManagedInstall(targetVersion);
 		const releaseLock = await lockfile.lock(join(managedRoot, "update"), { realpath: false });
@@ -916,7 +938,8 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 		expect(process.exitCode).toBe(1);
 	});
 
-	it("rejects forced managed reinstalls", async () => {
+	// Managed installs are provisioned and updated from the pi.dev installer, which serves only pi releases.
+	it.skipIf(PACKAGE_NAME === "finecode")("rejects forced managed reinstalls", async () => {
 		const targetVersion = getNewerPatchVersion();
 		const { npmRecordPath } = prepareManagedInstall(targetVersion);
 		const fetchMock = vi.fn();
@@ -1099,7 +1122,8 @@ process.exit(${exitCode});
 		expect(process.exitCode).toBe(1);
 	});
 
-	it("keeps the managed release active when its update fails", async () => {
+	// Managed installs are provisioned and updated from the pi.dev installer, which serves only pi releases.
+	it.skipIf(PACKAGE_NAME === "finecode")("keeps the managed release active when its update fails", async () => {
 		const targetVersion = getNewerPatchVersion();
 		const { managedRoot } = prepareManagedInstall(targetVersion, 23);
 		mkdirSync(join(managedRoot, "releases", "0.0.1"), { recursive: true });
