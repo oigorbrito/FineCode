@@ -111,7 +111,9 @@ describe("StdioTransport", () => {
 			} finally {
 				try {
 					process.kill(helper as number, "SIGKILL");
-				} catch {}
+				} catch {
+					// The helper already exited.
+				}
 			}
 		},
 		10_000,
@@ -138,7 +140,9 @@ describe("StdioTransport", () => {
 			} finally {
 				try {
 					process.kill(helper as number, "SIGKILL");
-				} catch {}
+				} catch {
+					// The helper already exited.
+				}
 			}
 		},
 		10_000,
