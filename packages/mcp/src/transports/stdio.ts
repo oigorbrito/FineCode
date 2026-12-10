@@ -37,7 +37,10 @@ function killProcessTree(child: ChildProcess, signal: NodeJS.Signals): void {
 	}
 	try {
 		child.kill(signal);
-	} catch {}
+	} catch (error) {
+		// The child already exited; nothing left to signal.
+		void error;
+	}
 }
 
 function installExitHook(): void {
@@ -47,7 +50,10 @@ function installExitHook(): void {
 		for (const pid of liveProcessGroups) {
 			try {
 				process.kill(-pid, "SIGTERM");
-			} catch {}
+			} catch (error) {
+				// The group already exited; nothing left to signal at shutdown.
+				void error;
+			}
 		}
 	});
 }
@@ -122,6 +128,9 @@ export class StdioTransport extends TransportEvents implements McpTransport {
 		child.stderr?.on("data", (chunk: Buffer) => this.lines.readStderr(chunk));
 		child.stderr?.on("error", (error) => this.emitError(error));
 		child.on("close", () => {
+			// A server that ended on its own can leave children behind (a wrapper's server, a helper with pipes of
+			// its own); `close()` signals the group only while it knows the child.
+			if (!this.closed && USE_PROCESS_GROUPS) killProcessTree(child, "SIGTERM");
 			this.child = undefined;
 			this.lines.end();
 			this.emitClose();
