@@ -28,17 +28,15 @@ Intervalo: `2d39829e4..602763087` (`upstream/main`, até `602763087`).
 | `f9d9661ea` | `b178f4d37` | ai, coding-agent: corrigir CI após mudanças de catálogo e settings |
 | `4147ec3b9` | — | docs: entradas de CHANGELOG das correções portadas (redação adaptada) |
 
-### Não portados (pendente de decisão)
+### Não portados (decisão: fora do escopo)
 
-17 commits do intervalo ficaram fora. Nenhum deles é correção de `mcp`, `ai` ou `coding-agent` de infraestrutura; são trilhas de produto (Radius, `chord`, `p2`, `p4`, `p4-mac`). Não há decisão registrada de portar ou não:
+17 commits do intervalo não entram no sync. Motivo: o FineCode não inclui os apps nem a intro do Radius que essas mudanças servem.
 
-- `chord`: `602763087`, `2f5ff45cc`, `7aa7326ce`
-- `p2`: `2eb1fa8fe`, `faf0a3faf`
-- `p4`: `fee8e4750`, `6757e0452`, `fa6c9163b`, `e478dd4e5`, `77104b89a`, `7dff35b92`
-- `p4-mac` (release macOS, Sparkle, testes de UI): `6cc29b2a7`, `a32abf343`, `96cbd9215`, `82edea440`
-- Radius intro (`coding-agent`): `cc2a1db91`, `574ed1e87`
+- `apps/p2`, `apps/p4`, `apps/p4-mac` não existem neste repo. Os commits de app são fora de escopo: `2eb1fa8fe`, `faf0a3faf`, `fee8e4750`, `6757e0452`, `fa6c9163b`, `e478dd4e5`, `77104b89a`, `7dff35b92`, `6cc29b2a7`, `a32abf343`, `96cbd9215`, `82edea440`.
+- `packages/chord` é usado pelo `durable`, mas os 3 commits de `chord` ajustam páginas lazy e o build dos apps: `602763087`, `2f5ff45cc`, `7aa7326ce`.
+- Intro do Radius (`coding-agent`), contra a identidade FineCode: `cc2a1db91`, `574ed1e87`.
 
-Se a decisão for portar alguma dessas, atualizar esta tabela.
+Reverter a decisão só se o FineCode passar a incluir algum desses apps ou se o `durable` precisar de um desses commits de `chord`. Nesse caso, atualizar esta tabela.
 
 ## Diferenças conhecidas em relação ao upstream
 
