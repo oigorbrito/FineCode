@@ -411,12 +411,15 @@ const JSON_SCHEMA_META_DECLARATIONS = new Set([
 /**
  * Strip meta-declarations from a schema obj
  */
-function sanitizeForOpenApi(schema: unknown): unknown {
+/** A JSON value, as found in a tool's JSON Schema. */
+type JsonSchemaValue = string | number | boolean | null | JsonSchemaValue[] | { [key: string]: JsonSchemaValue };
+
+function sanitizeForOpenApi(schema: JsonSchemaValue): JsonSchemaValue {
 	if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
 		return schema;
 	}
 
-	const result: Record<string, unknown> = {};
+	const result: Record<string, JsonSchemaValue> = {};
 	for (const [key, value] of Object.entries(schema)) {
 		if (JSON_SCHEMA_META_DECLARATIONS.has(key)) continue;
 		result[key] = sanitizeForOpenApi(value);
@@ -458,12 +461,12 @@ const JSON_SCHEMA_SUBSCHEMAS = new Set([
  * Rewrite string and number `const` values to single-value `enum`s.
  * Gemini ignores `const` in `parametersJsonSchema` but honors `enum`.
  */
-function rewriteConstAsEnum(schema: unknown, isNameMap = false): unknown {
+function rewriteConstAsEnum(schema: JsonSchemaValue, isNameMap = false): JsonSchemaValue {
 	if (Array.isArray(schema)) return schema.map((item) => rewriteConstAsEnum(item));
 	if (typeof schema !== "object" || schema === null) return schema;
 
 	// fromEntries preserves names such as __proto__ as own properties.
-	const result: Record<string, unknown> = Object.fromEntries(
+	const result: Record<string, JsonSchemaValue> = Object.fromEntries(
 		Object.entries(schema).map(([key, value]) => {
 			if (isNameMap || JSON_SCHEMA_SUBSCHEMAS.has(key)) return [key, rewriteConstAsEnum(value)];
 			if (JSON_SCHEMA_NAME_MAPS.has(key)) return [key, rewriteConstAsEnum(value, true)];
@@ -504,8 +507,8 @@ export function convertTools(
 					name: tool.name,
 					description: tool.description,
 					...(useParameters
-						? { parameters: sanitizeForOpenApi(parameters as unknown) }
-						: { parametersJsonSchema: rewriteConstAsEnum(parameters) }),
+						? { parameters: sanitizeForOpenApi(parameters as JsonSchemaValue) }
+						: { parametersJsonSchema: rewriteConstAsEnum(parameters as JsonSchemaValue) }),
 				};
 			}),
 		},
