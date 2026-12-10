@@ -12,14 +12,11 @@
 
 ### Fixed
 
+- Fixed pi hanging on exit, `/reload`, or disabling an MCP server when a stdio server's launcher exited and left a process holding its output open; closing now gives up after about 2.5 seconds ([#12749](https://github.com/earendil-works/pi/issues/12749))
 - `auth print-api-key` and `print-bearer-token` resolve `--model` without `--provider` for keys from environment variables or `models.json`.
 - Detect WSL without the WSL environment variables.
 - Keep `$` in exported HTML.
 - Exported session headers count all usage.
-
-### Fixed
-
-- Fixed pi hanging on exit, `/reload`, or disabling an MCP server when a stdio server's launcher exited and left a process holding its output open; closing now gives up after about 2.5 seconds ([#12749](https://github.com/earendil-works/pi/issues/12749))
 
 ## [0.0.1] - 2026-11-24
 
