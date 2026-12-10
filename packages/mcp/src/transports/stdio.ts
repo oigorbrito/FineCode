@@ -65,7 +65,10 @@ function killLiveServers(): void {
 	for (const pid of liveServers) {
 		try {
 			process.kill(-pid, "SIGTERM");
-		} catch {}
+		} catch (error) {
+			// The group already exited; nothing left to signal at shutdown.
+			void error;
+		}
 	}
 }
 

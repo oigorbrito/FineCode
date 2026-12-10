@@ -153,7 +153,10 @@ describe("StdioTransport", () => {
 		} finally {
 			try {
 				process.kill(helper as number, "SIGKILL");
-			} catch {}
+			} catch (error) {
+				// The helper already exited.
+				void error;
+			}
 		}
 	}, 10_000);
 
@@ -167,7 +170,10 @@ describe("StdioTransport", () => {
 		} finally {
 			try {
 				process.kill(helper, "SIGKILL");
-			} catch {}
+			} catch (error) {
+				// The helper already exited.
+				void error;
+			}
 		}
 	}, 15_000);
 
