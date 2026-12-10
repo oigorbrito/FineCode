@@ -30,7 +30,7 @@ git diff | finecode --print "Revise esta alteração"
 finecode --mode json "Inspecione este repositório" > events.jsonl
 ```
 
-Com a entrada e a saída conectadas ao terminal, o FineCode abre a interface de terminal, a menos que `--print`, `--mode json` ou `--mode rpc` selecione outra interface. Quando uma das streams é redirecionada e nem o modo JSON nem o RPC está selecionado, o FineCode usa o modo print. Consulte [Integração com a CLI](../cli-integration.md) para escolher entre integração interativa, print, JSON, RPC e SDK.
+Com a entrada e a saída conectadas ao terminal, o FineCode abre a interface de terminal, a menos que `--print`, `--mode json` ou `--mode rpc` selecione outra interface. Quando uma das streams é redirecionada e nem o modo JSON nem o RPC está selecionado, o FineCode usa o modo print. Consulte [Integração com a CLI](cli-integration.md) para escolher entre integração interativa, print, JSON, RPC e SDK.
 
 | Entrada | Comportamento |
 |---|---|
@@ -51,7 +51,7 @@ O FineCode resolve `@path` a partir do diretório de trabalho atual. Esse diret�
 | `--mode rpc` | Lê comandos JSONL de stdin e grava respostas e eventos em stdout até o encerramento |
 | `--export <input> [output]` | Exporta um arquivo de sessão para HTML e encerra; deriva o destino se `output` for omitido |
 
-O modo RPC rejeita argumentos `@file`. Os modos JSON e RPC reservam stdout para registros do protocolo. Consulte [Fluxo de eventos JSON](../json.md) e [Protocolo RPC](../rpc.md).
+O modo RPC rejeita argumentos `@file`. Os modos JSON e RPC reservam stdout para registros do protocolo. Consulte [Fluxo de eventos JSON](json.md) e [Protocolo RPC](rpc.md).
 
 <a id="model-options"></a>
 ## Modelos
@@ -130,7 +130,7 @@ As ferramentas habilitadas por padrão são `read`, `bash`, `edit` e `write`, a 
 
 <a id="mcp-tools"></a>
 
-`--tools` seleciona as ferramentas declaradas ao modelo. Não remove ferramentas MCP, cujo alcance é definido pela [exposição](../mcp.md#control-tool-exposure): `finecode --tools read,codemode` mantém todas as ferramentas MCP chamáveis por scripts codemode. Uma ferramenta MCP que nenhuma entrada nomeie ou corresponda nunca é declarada diretamente, independentemente da exposição; somente `tool_search`, se estiver listado, pode carregá-la. Quando uma entrada começa com `mcp__`, `--tools` também filtra ferramentas MCP. Por exemplo, isto mantém somente as ferramentas do servidor `radius`:
+`--tools` seleciona as ferramentas declaradas ao modelo. Não remove ferramentas MCP, cujo alcance é definido pela [exposição](mcp.md#control-tool-exposure): `finecode --tools read,codemode` mantém todas as ferramentas MCP chamáveis por scripts codemode. Uma ferramenta MCP que nenhuma entrada nomeie ou corresponda nunca é declarada diretamente, independentemente da exposição; somente `tool_search`, se estiver listado, pode carregá-la. Quando uma entrada começa com `mcp__`, `--tools` também filtra ferramentas MCP. Por exemplo, isto mantém somente as ferramentas do servidor `radius`:
 
 ```sh
 finecode --tools read,bash,codemode,'mcp__radius__*'
@@ -149,7 +149,7 @@ As ferramentas de recursos MCP (`list_mcp_resources`, `list_mcp_resource_templat
 | `find` | Localiza caminhos usando padrões glob |
 | `ls` | Lista o conteúdo de diretórios |
 
-Extensões integradas adicionam mais duas ferramentas. Elas ficam desativadas por padrão; a extensão MCP as habilita quando um servidor MCP precisa delas (consulte [MCP](../mcp.md#control-tool-exposure)). Para habilitá-las manualmente, informe-as em `--tools` ou `defaultTools`.
+Extensões integradas adicionam mais duas ferramentas. Elas ficam desativadas por padrão; a extensão MCP as habilita quando um servidor MCP precisa delas (consulte [MCP](mcp.md#control-tool-exposure)). Para habilitá-las manualmente, informe-as em `--tools` ou `defaultTools`.
 
 | Extensão integrada | Finalidade |
 |---|---|
@@ -177,7 +177,7 @@ Codemode é útil mesmo sem MCP: scripts podem executar várias chamadas de ferr
 
 ### Como codemode funciona
 
-Os scripts são executados em um sandbox QuickJS e acessam as demais ferramentas por meio de `tools.<name>(args)`. [Codemode](../codemode.md) descreve a API de scripts, como as ferramentas são listadas e encontradas, os globais `store()` e `models` e os limites.
+Os scripts são executados em um sandbox QuickJS e acessam as demais ferramentas por meio de `tools.<name>(args)`. [Codemode](codemode.md) descreve a API de scripts, como as ferramentas são listadas e encontradas, os globais `store()` e `models` e os limites.
 
 ### Busca de ferramentas
 
@@ -191,7 +191,7 @@ Os scripts são executados em um sandbox QuickJS e acessam as demais ferramentas
 finecode --extension ./review.ts
 ```
 
-Consulte [Configuração](configuration.md) para ver os diretórios convencionais e a confiança no projeto, [Configurações](settings.md#resources) para caminhos configurados e [Pacotes FineCode](../packages.md) para fontes de pacotes.
+Consulte [Configuração](configuration.md) para ver os diretórios convencionais e a confiança no projeto, [Configurações](settings.md#resources) para caminhos configurados e [Pacotes FineCode](packages.md) para fontes de pacotes.
 
 - `-e`, `--extension <path>`<br>
   Carrega um arquivo ou diretório de extensão, ou uma extensão integrada, como `builtin:mcp`; pode ser repetido.
@@ -225,7 +225,7 @@ Os caminhos de recursos se aplicam somente ao processo atual. Caminhos relativos
 finecode --append-system-prompt ./instructions.md
 ```
 
-Consulte [Configuração](configuration.md) para configurações salvas, [Segurança](security.md#understand-project-trust) para confiança no projeto e [Variáveis de ambiente](../environment-variables.md) para controles do processo.
+Consulte [Configuração](configuration.md) para configurações salvas, [Segurança](security.md#understand-project-trust) para confiança no projeto e [Variáveis de ambiente](environment-variables.md) para controles do processo.
 
 - `--system-prompt <text|path>`<br>
   Substitui o prompt de sistema padrão por texto ou pelo conteúdo de um arquivo existente.
@@ -255,7 +255,7 @@ Extensões podem registrar outras opções longas. Opções curtas desconhecidas
 finecode install npm:@scope/package
 ```
 
-Consulte [Pacotes FineCode](../packages.md) para formatos de origem, filtragem, instalação e escopo do projeto.
+Consulte [Pacotes FineCode](packages.md) para formatos de origem, filtragem, instalação e escopo do projeto.
 
 ### Tarefas comuns
 
@@ -322,7 +322,7 @@ Comandos que exibem credenciais gravam segredos em stdout.
 <a id="mcp-commands"></a>
 ## Comandos MCP
 
-Estes comandos funcionam fora de uma sessão; por isso, agentes podem executá-los por meio de `bash`. Consulte [Servidores MCP](../mcp.md).
+Estes comandos funcionam fora de uma sessão; por isso, agentes podem executá-los por meio de `bash`. Consulte [Servidores MCP](mcp.md).
 
 | Comando | Descrição |
 |---|---|
@@ -333,6 +333,6 @@ Estes comandos funcionam fora de uma sessão; por isso, agentes podem executá-l
 | `finecode mcp login <server> [--timeout <seconds>]` | Autentica em um servidor OAuth: abre a página de autorização e aguarda o navegador; um terminal também aceita a URL de redirecionamento colada. `--timeout` limita toda a autenticação, inclusive as solicitações ao servidor de autorização (padrão de 300 segundos) |
 | `finecode mcp logout <server>` | Exclui as credenciais OAuth salvas de um servidor |
 
-`add` e `remove` alteram `~/.pi/agent/mcp.json` ou, com `--local` (`-l`), `.pi/mcp.json` no diretório atual. `add` também aceita `--exposure <mode>` (consulte [Exposição](../mcp.md#control-tool-exposure)) e `--description <text>`, mas não se conecta ao servidor; execute `finecode mcp list` para verificá-lo.
+`add` e `remove` alteram `~/.pi/agent/mcp.json` ou, com `--local` (`-l`), `.pi/mcp.json` no diretório atual. `add` também aceita `--exposure <mode>` (consulte [Exposição](mcp.md#control-tool-exposure)) e `--description <text>`, mas não se conecta ao servidor; execute `finecode mcp list` para verificá-lo.
 
 Arquivos `.pi/mcp.json` do projeto só são lidos quando o projeto já é confiável.

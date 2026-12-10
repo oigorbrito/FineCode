@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { Corpus, type Issue, type PullRequestCommit } from "./github.ts";
+import { Corpus, type PullRequestCommit } from "./github.ts";
 
 function makeIssue(number: number, isPullRequest = false) {
 	return {
@@ -115,11 +115,7 @@ test("initial sync paginates issues and open PRs, deduplicates PR endpoints, and
 	const corpus = new Corpus(path, 120, api);
 	const count = await corpus.sync();
 
-	assert.equal(count, 2);
-	assert.deepEqual(
-		corpus.all().map((issue) => issue.number),
-		[10],
-	);
+	assert.equal(count, 1, "only the pull request is counted; issues are not stored");
 	assert.equal(corpus.allPullRequests().length, 1);
 	const pullRequest = corpus.allPullRequests()[0]!;
 	assert.equal(pullRequest.number, 42);
@@ -138,6 +134,7 @@ test("initial sync paginates issues and open PRs, deduplicates PR endpoints, and
 	const commitsCall = calls.find((args) => endpoint(args).endsWith("/commits"))!;
 	const timelineCall = calls.find((args) => endpoint(args).endsWith("/timeline"))!;
 	assert.ok(issueCall.at(-1)?.startsWith(".[] |"));
+	assert.ok(!issueCall.at(-1)?.includes("body"), "issue bodies are not downloaded");
 	assert.ok(pullsCall.at(-1)?.startsWith(".[] |"));
 	assert.ok(commitsCall.at(-1)?.startsWith(".[] |"));
 	assert.ok(timelineCall.at(-1)?.startsWith(".[] |"));
@@ -147,42 +144,28 @@ test("initial sync paginates issues and open PRs, deduplicates PR endpoints, and
 	assert.ok(ageDays >= 119 && ageDays <= 121, `expected 120-day history, got ${ageDays.toFixed(1)} days`);
 });
 
-test("incremental sync counts only added or changed issues", async (t) => {
+test("incremental sync keeps no issue content and reports only changed pull requests", async (t) => {
 	const { directory, path } = createCorpusFile();
 	t.after(() => rmSync(directory, { recursive: true, force: true }));
-	const { isPullRequest: _isPullRequest, ...existingIssue } = makeIssue(7);
 	const initialCursor = new Date(Date.now() - 7 * 86_400_000).toISOString();
-	const nested = { flags: ["a", "b"], owner: "team" };
-	writeFileSync(path, JSON.stringify({ syncedAt: initialCursor, issues: { 7: { ...existingIssue, metadata: nested } } }));
-	let record = { ...makeIssue(7), metadata: { owner: "team", flags: ["a", "b"] } };
+	// A corpus saved by an earlier version still holds issue content; the next save drops it.
+	writeFileSync(path, JSON.stringify({ syncedAt: initialCursor, issues: { 7: makeIssue(7) } }));
+	const records = [makeIssue(7), makeIssue(8)];
 	const api = async (args: string[]) => {
 		const resource = endpoint(args);
-		if (resource === "repos/earendil-works/pi/issues") return JSON.stringify(record);
+		if (resource === "repos/earendil-works/pi/issues") {
+			return records.map((record) => JSON.stringify({ number: record.number, isPullRequest: false })).join("\n");
+		}
 		if (resource === "repos/earendil-works/pi/pulls") return "";
 		throw new Error(`unexpected endpoint ${resource}`);
 	};
 	const corpus = new Corpus(path, 120, api);
 
-	assert.equal(await corpus.sync(), 0, "replayed equivalent issues should not be counted as changes");
-	const firstSaved = JSON.parse(readFileSync(path, "utf8")) as { syncedAt: string; issues: Record<string, Issue> };
-	assert.ok(Date.parse(firstSaved.syncedAt) > Date.parse(initialCursor), "successful sync should persist its cursor");
-	assert.deepEqual(firstSaved.issues["7"], { ...existingIssue, metadata: nested });
-
-	record = { ...record, title: "Updated issue" };
-	assert.equal(await corpus.sync(), 1, "changed titles should still be counted");
-	record = { ...record, body: "Updated issue body" };
-	assert.equal(await corpus.sync(), 1, "changed content should still be counted");
-	record = { ...record, labels: ["enhancement", "bug"] };
-	assert.equal(await corpus.sync(), 1, "array order changes should remain observable");
-	record = { ...makeIssue(8), metadata: { owner: "team", flags: ["a", "b"] } };
-	assert.equal(await corpus.sync(), 1, "new issues should be counted");
-
-	const restarted = new Corpus(path, 120, async () => {
-		throw new Error("restart inspection must not call GitHub");
-	});
-	assert.equal(restarted.get(7)?.body, "Updated issue body");
-	assert.equal(restarted.get(8)?.title, "Issue 8");
-	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).issues["7"].labels, ["enhancement", "bug"]);
+	assert.equal(await corpus.sync(), 0, "issues are not counted: their content is not kept");
+	const saved = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+	assert.ok(Date.parse(saved.syncedAt as string) > Date.parse(initialCursor), "successful sync should persist its cursor");
+	assert.equal("issues" in saved, false, "issue content is not persisted");
+	assert.equal(readFileSync(path, "utf8").includes("issue body"), false);
 });
 
 test("incremental sync records merge, state, commit, decision, and restart history without duplicates", async (t) => {
@@ -265,7 +248,6 @@ test("incremental sync records merge, state, commit, decision, and restart histo
 	assert.equal(merged.history.filter((event) => event.type === "commit" && event.commitSha === "head-2").length, 1);
 	assert.equal(merged.decision?.status, "adapt");
 	assert.equal(merged.decisionHistory.length, 1);
-	assert.equal(corpus.get(7)?.title, "Issue 7");
 
 	const secondCursor = corpus.syncedAt;
 	assert.ok(Date.parse(secondCursor) >= Date.parse(firstCursor));
@@ -277,7 +259,6 @@ test("incremental sync records merge, state, commit, decision, and restart histo
 	const restarted = new Corpus(path, 120, async () => {
 		throw new Error("restart inspection must not call GitHub");
 	});
-	assert.equal(restarted.get(7)?.title, "Issue 7");
 	assert.equal(restarted.allPullRequests()[0]?.decision?.note, "Port only the compatible fix");
 	assert.equal(restarted.allPullRequests()[0]?.decisionHistory.length, 1);
 	assert.equal(restarted.allPullRequests()[0]?.history.length, merged.history.length);

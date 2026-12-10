@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
@@ -17,6 +17,15 @@ describe("DefaultResourceLoader", () => {
 	let tempDir: string;
 	let agentDir: string;
 	let cwd: string;
+
+	/**
+	 * Keeps context files under this test's temp root. Directories above it are not fixtures: on a
+	 * machine with an AGENTS.md in the home directory, the ancestor walk would pick that file up.
+	 */
+	const inTestRoot = <T extends { path: string }>(files: T[]): T[] => {
+		const root = realpathSync(tempDir) + sep;
+		return files.filter((file) => realpathSync(file.path).startsWith(root));
+	};
 
 	beforeEach(() => {
 		tempDir = join(tmpdir(), `rl-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -530,7 +539,7 @@ Content`,
 			const loader = new DefaultResourceLoader({ cwd, agentDir });
 			await loader.reload();
 
-			const { agentsFiles } = loader.getAgentsFiles();
+			const agentsFiles = inTestRoot(loader.getAgentsFiles().agentsFiles);
 			expect(agentsFiles.some((f) => f.path.includes("AGENTS.md"))).toBe(true);
 		});
 
@@ -546,7 +555,7 @@ Content`,
 			const loader = new DefaultResourceLoader({ cwd: nestedCwd, agentDir });
 			await loader.reload();
 
-			expect(loader.getAgentsFiles().agentsFiles).toEqual([
+			expect(inTestRoot(loader.getAgentsFiles().agentsFiles)).toEqual([
 				{ path: join(agentDir, "AGENTS.override.md"), content: "global override" },
 				{ path: join(cwd, "AGENTS.md"), content: "project instructions" },
 				{ path: join(nestedCwd, "AGENTS.override.md"), content: "service override" },
@@ -562,7 +571,7 @@ Content`,
 			const loader = new DefaultResourceLoader({ cwd, agentDir });
 			await loader.reload();
 
-			expect(loader.getAgentsFiles().agentsFiles).toContainEqual({
+			expect(inTestRoot(loader.getAgentsFiles().agentsFiles)).toContainEqual({
 				path: join(cwd, "CLAUDE.md"),
 				content: "Fallback instructions",
 			});
@@ -579,7 +588,7 @@ Content`,
 			const loader = new DefaultResourceLoader({ cwd, agentDir, noContextFiles: true });
 			await loader.reload();
 
-			const { agentsFiles } = loader.getAgentsFiles();
+			const agentsFiles = inTestRoot(loader.getAgentsFiles().agentsFiles);
 			expect(agentsFiles).toEqual([]);
 		});
 
@@ -629,10 +638,12 @@ Project skill content`,
 			await loader.reload();
 
 			expect(loader.getSystemPrompt()).toBe("Global system prompt.");
-			expect(loader.getAgentsFiles().agentsFiles.some((file) => file.path === join(agentDir, "AGENTS.md"))).toBe(
-				true,
-			);
-			expect(loader.getAgentsFiles().agentsFiles.some((file) => file.path === join(cwd, "AGENTS.md"))).toBe(true);
+			expect(
+				inTestRoot(loader.getAgentsFiles().agentsFiles).some((file) => file.path === join(agentDir, "AGENTS.md")),
+			).toBe(true);
+			expect(
+				inTestRoot(loader.getAgentsFiles().agentsFiles).some((file) => file.path === join(cwd, "AGENTS.md")),
+			).toBe(true);
 			expect(loader.getExtensions().extensions).toHaveLength(0);
 			expect(loader.getExtensions().errors).toEqual([]);
 			expect(loader.getSkills().skills.some((skill) => skill.name === "project-skill")).toBe(false);
@@ -1335,7 +1346,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(main, "AGENTS.md"), "main repo instructions");
 			writeFileSync(join(worktree, "AGENTS.md"), "worktree instructions");
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktreeSrc, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["worktree instructions"]);
 		});
@@ -1346,7 +1357,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(main, "AGENTS.md"), "main repo instructions");
 			symlinkSync(join(main, "AGENTS.md"), join(worktree, "AGENTS.md"));
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktreeSrc, agentDir }));
 
 			expect(files.map((f) => f.path)).toEqual([join(worktree, "AGENTS.md")]);
 		});
@@ -1358,7 +1369,7 @@ export default function(pi: ExtensionAPI) {
 			symlinkSync(shared, join(main, "AGENTS.md"));
 			symlinkSync(shared, join(worktree, "AGENTS.md"));
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktreeSrc, agentDir }));
 
 			expect(files.map((f) => f.path)).toEqual([join(worktree, "AGENTS.md")]);
 		});
@@ -1367,7 +1378,7 @@ export default function(pi: ExtensionAPI) {
 			const { main, worktreeSrc } = setupNestedWorktree();
 			writeFileSync(join(main, "AGENTS.md"), "main repo instructions");
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktreeSrc, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["main repo instructions"]);
 		});
@@ -1380,7 +1391,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(main, "CLAUDE.md"), "main repo instructions");
 			writeFileSync(join(worktree, "AGENTS.md"), "worktree instructions");
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktreeSrc, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["main repo instructions", "worktree instructions"]);
 		});
@@ -1403,7 +1414,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(proj, "AGENTS.md"), "container instructions");
 			writeFileSync(join(worktree, "AGENTS.md"), "worktree instructions");
 
-			const files = loadProjectContextFiles({ cwd: worktree, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktree, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["container instructions", "worktree instructions"]);
 		});
@@ -1414,7 +1425,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(main, "AGENTS.md"), "main repo instructions");
 			writeFileSync(join(worktree, "AGENTS.md"), "worktree instructions");
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: worktreeSrc, agentDir }));
 
 			// Only the main repo root's duplicate is dropped; the unrelated dir above it stays.
 			expect(files.map((f) => f.content)).toEqual(["outer instructions", "worktree instructions"]);
@@ -1433,7 +1444,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(sib, "AGENTS.md"), "sibling worktree instructions");
 			linkWorktree(main, sib, "sib");
 
-			const files = loadProjectContextFiles({ cwd: sibSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: sibSrc, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["outer instructions", "sibling worktree instructions"]);
 		});
@@ -1452,7 +1463,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(subGitDir, "HEAD"), "ref: refs/heads/main\n");
 			writeFileSync(join(sub, ".git"), `gitdir: ${subGitDir}\n`);
 
-			const files = loadProjectContextFiles({ cwd: subSrc, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: subSrc, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["superproject instructions", "submodule instructions"]);
 		});
@@ -1468,7 +1479,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(repo, "AGENTS.md"), "repo instructions");
 			writeFileSync(join(leaf, "AGENTS.md"), "leaf instructions");
 
-			const files = loadProjectContextFiles({ cwd: leaf, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: leaf, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["outer instructions", "repo instructions", "leaf instructions"]);
 		});
@@ -1481,7 +1492,7 @@ export default function(pi: ExtensionAPI) {
 			writeFileSync(join(repo, "AGENTS.md"), "repo instructions");
 			writeFileSync(join(src, "AGENTS.md"), "src instructions");
 
-			const files = loadProjectContextFiles({ cwd: src, agentDir });
+			const files = inTestRoot(loadProjectContextFiles({ cwd: src, agentDir }));
 
 			expect(files.map((f) => f.content)).toEqual(["repo instructions", "src instructions"]);
 		});

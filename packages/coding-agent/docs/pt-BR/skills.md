@@ -61,7 +61,7 @@ Coloque a skill no diretório de skills do usuário ou do projeto. Diretórios q
 
 O FineCode também aceita os locais Agent Skills `~/.agents/skills/` e `.agents/skills/`. Os diretórios `.agents/skills/` do projeto são descobertos a partir do diretório de trabalho e de seus ancestrais, até a raiz do repositório, quando houver uma.
 
-O FineCode aceita algumas skills Markdown isoladas, mas o formato portátil recomendado é um diretório que contenha `SKILL.md`. Consulte [Configurações](settings.md#resources) e [Pacotes FineCode](../packages.md) para outros locais.
+O FineCode aceita algumas skills Markdown isoladas, mas o formato portátil recomendado é um diretório que contenha `SKILL.md`. Consulte [Configurações](settings.md#resources) e [Pacotes FineCode](packages.md) para outros locais.
 
 Skills do projeto podem instruir o modelo a executar scripts ou alterar arquivos. Revise skills desconhecidas e seus arquivos de apoio antes de conceder confiança ao projeto.
 
@@ -89,6 +89,6 @@ Arquivos `SKILL.md` malformados e skills declaradas sem descrição não são ca
 
 Execute o FineCode em um local onde a skill possa ser descoberta e confira os diagnósticos de inicialização e o comando `/skill:name`. Execute `/reload` depois de editar uma skill durante uma sessão ativa.
 
-Use um [pacote FineCode](../packages.md) para distribuir uma ou mais skills por npm ou git. Mantenha a configuração do ambiente dentro da skill e declare no pacote todas as dependências de runtime necessárias.
+Use um [pacote FineCode](packages.md) para distribuir uma ou mais skills por npm ou git. Mantenha a configuração do ambiente dentro da skill e declare no pacote todas as dependências de runtime necessárias.
 
 Para ver exemplos, consulte a [coleção de skills da Anthropic](https://github.com/anthropics/skills) e a [coleção de skills do Pi upstream](https://github.com/badlogic/pi-skills).

@@ -26,25 +26,16 @@
  * current session for registered servers.
  */
 
-import { join, resolve } from "node:path";
-import { createMcpToolName, mcpNamespace, mcpServerSummary } from "@earendil-works/pi-mcp";
-import type { SelectItem } from "@earendil-works/pi-tui";
-import type { TSchema } from "typebox";
+import { join } from "node:path";
+import { mcpNamespace, mcpServerSummary } from "@earendil-works/pi-mcp";
 import { getAgentDir } from "../../config.ts";
-import type {
-	ExtensionAPI,
-	ExtensionCommandContext,
-	ExtensionContext,
-	ExtensionFactory,
-	ToolDefinition,
-} from "../../core/extensions/types.ts";
+import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "../../core/extensions/types.ts";
 import type { ModelRegistry } from "../../core/model-registry.ts";
 import { sliceHead } from "../../core/tools/truncate.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
-import { CODEMODE_TOOL_NAME } from "../codemode/tool.ts";
-import { TOOL_SEARCH_TOOL_NAME } from "../tool-search/tool.ts";
+import { registerMcpCommand } from "./command.ts";
 import {
-	getMcpToolExposure,
+	errorMessage,
 	type LoadedMcpConfig,
 	loadMcpConfig,
 	type McpExposure,
@@ -52,18 +43,13 @@ import {
 	type McpServerEntry,
 	updateMcpServerConfig,
 } from "./config.ts";
+import { createMcpManager, describeState, isServerEnabled as isEnabled, type McpServer } from "./manager.ts";
 import type { McpOAuthCredentialStore, McpSignInPrompt } from "./oauth.ts";
-import {
-	createMcpResourceToolDefinitions,
-	LIST_MCP_RESOURCE_TEMPLATES_TOOL,
-	LIST_MCP_RESOURCES_TOOL,
-	READ_MCP_RESOURCE_TOOL,
-} from "./resources.ts";
+import { LIST_MCP_RESOURCE_TEMPLATES_TOOL, LIST_MCP_RESOURCES_TOOL, READ_MCP_RESOURCE_TOOL } from "./resources.ts";
 import { loadMcpRuntime } from "./runtime.lazy.ts";
 import type * as McpRuntime from "./runtime.ts";
 import type { McpServerConnection, McpServerLog, McpTransportFactory } from "./runtime.ts";
-import { createMcpToolDefinition, createMcpToolRenderers, type McpToolDetails } from "./tools.ts";
-import { type McpMenu, type McpUi, showMcpManager } from "./ui.ts";
+import { configuredExposures, createMcpToolSync } from "./tool-sync.ts";
 
 export type { McpTransportFactory } from "./runtime.ts";
 
@@ -98,49 +84,6 @@ const RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set([
 	LIST_MCP_RESOURCE_TEMPLATES_TOOL,
 	READ_MCP_RESOURCE_TOOL,
 ]);
-
-/** A configured server. Disabled servers have no connection. */
-interface McpServer {
-	entry: McpServerEntry;
-	connection?: McpServerConnection;
-	/** For servers extensions registered: the config as registered, to detect re-registrations. */
-	registeredConfig?: string;
-	/** Result of the last `/mcp` action that failed, shown in the manager. */
-	message?: string;
-	/** Identifies the current connection attempt; disabling or replacing it invalidates earlier work. */
-	attempt?: symbol;
-	/** Settles when the connection started for the server connected or failed. */
-	ready?: Promise<void>;
-	/** Cleanup of a detached connection; a replacement waits for it before opening a transport. */
-	closing?: Promise<void>;
-}
-
-const EXPOSURE_DESCRIPTIONS: Record<Exclude<McpExposure, "hidden">, string> = {
-	codemode: "called from codemode scripts, which find them with searchTools()",
-	deferred: "not declared until tool_search loads them, then called directly; no codemode needed",
-	direct: "declared to the model like built-in tools",
-};
-
-function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
-
-function firstLine(text: string): string {
-	return text.split("\n", 1)[0] ?? "";
-}
-
-function isEnabled(server: Pick<McpServer, "entry">): boolean {
-	return server.entry.config.enabled !== false;
-}
-
-function exposureOf(entry: McpServerEntry): McpExposure {
-	return entry.config.exposure ?? "codemode";
-}
-
-/** Exposures the server's tools can have, known from its config before it connects. */
-function configuredExposures(entry: McpServerEntry): Set<McpExposure> {
-	return new Set([exposureOf(entry), ...Object.values(entry.config.toolExposure ?? {})]);
-}
 
 /** Whether some of the server's tools are declared to the model, so the first prompt waits for them. */
 function hasDirectTools(entry: McpServerEntry): boolean {
@@ -228,52 +171,6 @@ function reachesServer(reach: "all" | readonly string[], server: string): boolea
 	return reach.some((word) => word.includes(namespace));
 }
 
-/** Short state for lists and the startup report. `withError` appends the first line of a failure. */
-function describeState(server: McpServer, withError = true): string {
-	if (!isEnabled(server)) return "disabled";
-	const connection = server.connection;
-	if (!connection) return "starting";
-	switch (connection.state) {
-		case "needs-auth":
-			return "needs sign-in";
-		case "failed":
-			return withError ? `failed: ${firstLine(connection.error ?? "unknown error")}` : "failed";
-		case "connected": {
-			const { tools, hasResources } = connection;
-			return `connected · ${tools.length} tool${tools.length === 1 ? "" : "s"}${hasResources ? " · resources" : ""}`;
-		}
-		case "connecting":
-			return "connecting…";
-		default:
-			return connection.state;
-	}
-}
-
-/** Servers that need the user first. */
-function attentionRank(server: McpServer): number {
-	if (!isEnabled(server)) return 5;
-	switch (server.connection?.state) {
-		case "needs-auth":
-			return 0;
-		case "failed":
-			return 1;
-		case "disconnected":
-			return 2;
-		case "connected":
-			return 4;
-		default:
-			return 3;
-	}
-}
-
-function describeTransport(entry: McpServerEntry): string {
-	const { config } = entry;
-	if ("url" in config) return config.url;
-	return [config.command, ...(config.args ?? [])].join(" ");
-}
-
-const MCP_USAGE = "Usage: /mcp, /mcp login [server], /mcp logout [server], /mcp reconnect [server]";
-
 export function createMcpExtension(options: McpExtensionOptions = {}): ExtensionFactory {
 	return (pi: ExtensionAPI) => {
 		let servers: McpServer[] = [];
@@ -285,8 +182,6 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		/** Registered servers that `mcp.json` overrides, shown in `/mcp`. */
 		let overridden: string[] = [];
 		let autoEnableCodemode = true;
-		/** Whether the "codemode tools unreachable" warning was shown since the session started. */
-		let warnedUnreachable = false;
 		let pending: Promise<unknown> | undefined;
 		/** Whether a prompt already waited for the startup connections since the session started. */
 		let waitedForStartup = false;
@@ -369,169 +264,12 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			return serverLog;
 		};
 
-		/** pi tool name to the `<server>\0<tool>` it was assigned to, so names stay unique and stable. */
-		const toolOwners = new Map<string, string>();
-		/** Tool names currently offered by each server. */
-		const serverTools = new Map<string, Set<string>>();
-		/** Last definition registered under each tool name, to re-register withdrawn tools as hidden. */
-		const definitions = new Map<string, ToolDefinition<TSchema, McpToolDetails>>();
-
-		// A resumed session renders calls to MCP tools before their server connected, if it ever does.
-		pi.registerToolRenderer((toolName, next) => {
-			const match = /^mcp__(.+?)__(.+)$/.exec(toolName);
-			return next() ?? (match ? createMcpToolRenderers(`${match[1]}/${match[2]}`) : undefined);
-		});
-
-		const registerTools = (connection: McpServerConnection) => {
-			const server = connection.entry.name;
-			const entry = findServer(server)?.entry ?? connection.entry;
-			const description = entry.config.description?.trim();
-			const namespace = {
-				name: mcpNamespace(server),
-				// `describeNamespace("docs")` finds `mcp__docs`.
-				aliases: [server],
-				...(description ? { description } : {}),
-				...(connection.instructions ? { instructions: connection.instructions } : {}),
-			};
-			const previous = serverTools.get(server) ?? new Set<string>();
-			const current = new Set<string>();
-			// Like Codex, all tools whose names sanitize to the same name get the hash suffix, so which
-			// one would keep the plain name does not depend on the order of the list.
-			const plain = [...new Set(connection.tools.map((tool) => tool.name))].map((tool) =>
-				createMcpToolName(server, tool),
-			);
-			const assignName = (tool: string, owner: string) => {
-				const name = createMcpToolName(server, tool, (candidate) => {
-					const existing = toolOwners.get(candidate);
-					return (
-						(existing !== undefined && existing !== owner) ||
-						current.has(candidate) ||
-						plain.indexOf(candidate) !== plain.lastIndexOf(candidate)
-					);
-				});
-				toolOwners.set(name, owner);
-				current.add(name);
-				return name;
-			};
-			for (const tool of connection.tools) {
-				const definition = createMcpToolDefinition({
-					server,
-					tool,
-					name: assignName(tool.name, `${server}\0${tool.name}`),
-					exposure: getMcpToolExposure(entry.config, tool.name),
-					namespace,
-					timeoutMs: connection.timeoutMs,
-					getClient: async () => {
-						// A prepared call can outlive this definition's connection while the readiness
-						// hook waits for a disable/re-enable. Resolve the replacement at execution time.
-						const current = findServer(server);
-						if (!current || !isEnabled(current)) throw new Error(`MCP server "${server}" is disabled.`);
-						const client = current.connection;
-						if (!client) throw new Error(`MCP server "${server}" is still starting.`);
-						if (
-							getMcpToolExposure(current.entry.config, tool.name) === "hidden" ||
-							(client.state === "connected" && !client.tools.some((offered) => offered.name === tool.name))
-						) {
-							throw new Error(`MCP tool "${server}/${tool.name}" is no longer available.`);
-						}
-						return client;
-					},
-					readableResources: () => resourceServers().some((current) => current.name === server),
-				});
-				definitions.set(definition.name, definition);
-				pi.registerTool(definition);
-			}
-			serverTools.set(server, current);
-			// Tools cannot be unregistered, so tools the server dropped are re-registered as hidden. When
-			// the server offers them again they are registered with their configured exposure above.
-			for (const name of previous) {
-				const definition = definitions.get(name);
-				if (!current.has(name) && definition) pi.registerTool({ ...definition, exposure: "hidden" });
-			}
-			syncResourceTools();
-		};
-
-		/** Make a disabled server's tools unreachable. */
-		const hideTools = (server: string) => {
-			for (const name of serverTools.get(server) ?? []) {
-				const definition = definitions.get(name);
-				if (definition) pi.registerTool({ ...definition, exposure: "hidden" });
-			}
-			serverTools.set(server, new Set());
-			syncResourceTools();
-		};
-
-		/** Enabled servers with resources whose exposure is not `hidden`, which the resource tools reach. */
-		const serversWithResources = (): McpServer[] =>
-			servers.filter(
-				(server) => server.connection?.hasResources && isEnabled(server) && exposureOf(server.entry) !== "hidden",
-			);
-		const resourceServers = (): McpServerConnection[] =>
-			serversWithResources().flatMap((server) => (server.connection ? [server.connection] : []));
-
-		/** Exposure the resource tools were last registered with; undefined until a server has resources. */
-		let resourceToolsExposure: McpExposure | undefined;
-		/**
-		 * Register the resource tools with the widest exposure of the servers they reach: `direct` when
-		 * one of them is direct, and so on. They are hidden when no server has resources.
-		 */
-		const syncResourceTools = () => {
-			const exposures = new Set(serversWithResources().map((server) => exposureOf(server.entry)));
-			const exposure = (["direct", "codemode", "deferred"] as const).find((candidate) => exposures.has(candidate));
-			const next = exposure ?? "hidden";
-			if (next === resourceToolsExposure || (resourceToolsExposure === undefined && next === "hidden")) return;
-			const wasDirect = resourceToolsExposure === "direct";
-			resourceToolsExposure = next;
-			const resourceDefinitions = createMcpResourceToolDefinitions({ exposure: next, servers: resourceServers });
-			for (const definition of resourceDefinitions) pi.registerTool(definition);
-			if (wasDirect) {
-				const names = new Set(resourceDefinitions.map((definition) => definition.name));
-				pi.setActiveTools(pi.getActiveTools().filter((name) => !names.has(name)));
-			}
-		};
-
-		/**
-		 * Tools that are not declared to the model are reached through the codemode tool (scripts call
-		 * them) or the tool_search tool (it declares them). Either reaches every such tool. Activate the
-		 * one the tools' exposure asks for: codemode for `codemode` unless `autoEnableCodemode` is false,
-		 * tool_search for `deferred`.
-		 */
-		const ensureDiscoveryActive = (ctx: ExtensionContext) => {
-			// From the config, so the tool is active before the servers connect. Resource tools share
-			// their server's exposure.
-			const exposures = new Set<McpExposure>();
-			for (const server of servers) {
-				if (isEnabled(server)) for (const exposure of configuredExposures(server.entry)) exposures.add(exposure);
-			}
-			const needsCodemode = exposures.has("codemode");
-			const needsToolSearch = exposures.has("deferred");
-			if (!needsCodemode && !needsToolSearch) return;
-			// Only a tool of these names that declares `reachesTools` can reach MCP tools; another
-			// extension's tool of the same name without it is never activated.
-			const tools = pi.getAllTools();
-			const hasReachingTool = (name: string) => tools.some((tool) => tool.name === name && tool.reachesTools);
-			const hasCodemode = hasReachingTool(CODEMODE_TOOL_NAME);
-			const hasToolSearch = hasReachingTool(TOOL_SEARCH_TOOL_NAME);
-			const active = pi.getActiveTools();
-			const activate: string[] = [];
-			if (needsCodemode && hasCodemode && autoEnableCodemode && !active.includes(CODEMODE_TOOL_NAME)) {
-				activate.push(CODEMODE_TOOL_NAME);
-			}
-			if (needsToolSearch && hasToolSearch && !active.includes(TOOL_SEARCH_TOOL_NAME)) {
-				activate.push(TOOL_SEARCH_TOOL_NAME);
-			}
-			if (activate.length > 0) pi.setActiveTools([...active, ...activate]);
-			const reachable = [...active, ...activate];
-			if (hasCodemode && reachable.includes(CODEMODE_TOOL_NAME)) return;
-			if (hasToolSearch && reachable.includes(TOOL_SEARCH_TOOL_NAME)) return;
-			if (warnedUnreachable) return;
-			warnedUnreachable = true;
-			const reason = needsCodemode && hasCodemode && !autoEnableCodemode ? " (autoEnableCodemode is false)" : "";
-			ctx.ui.notify(
-				`MCP tools are only reachable from the codemode or tool_search tool, but neither is active${reason}; they cannot be called.`,
-				"warning",
-			);
-		};
+		const { registerTools, hideTools, ensureDiscoveryActive, getToolServer, syncServerExposure, resetSessionState } =
+			createMcpToolSync(pi, {
+				getServers: () => servers,
+				findServer,
+				getAutoEnableCodemode: () => autoEnableCodemode,
+			});
 
 		/**
 		 * Stored tokens of servers waiting for a sign-in, as they were when the sign-in was needed.
@@ -766,355 +504,36 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		const setExposure = (server: McpServer, exposure: McpExposure): string | undefined => {
 			const failed = saveConfig(server, { exposure });
 			if (failed) return failed;
-			if (server.connection?.state === "connected") registerTools(server.connection);
-			syncResourceTools();
-			// Tools no longer exposed directly leave the declared set; direct tools are activated on registration.
-			const indirect = new Set(
-				pi
-					.getAllTools()
-					.filter((tool) => tool.exposure !== "direct")
-					.map((tool) => tool.name),
-			);
-			const tools = serverTools.get(server.entry.name) ?? new Set<string>();
-			pi.setActiveTools(pi.getActiveTools().filter((name) => !tools.has(name) || !indirect.has(name)));
+			syncServerExposure(server);
 			emitChange();
 			return undefined;
 		};
 
-		// ---------------------------------------------------------------------------------------
-		// Manager (`/mcp` in the TUI)
-		// ---------------------------------------------------------------------------------------
-
-		const notices = () => [
-			...configErrors.map((error) => `config: ${error}`),
-			...overridden.map((line) => `overridden: ${line}`),
-		];
-
-		const serversMenu = (): McpMenu => ({
-			title: "MCP servers",
-			error: notices().join("\n") || undefined,
-			items: [...servers]
-				.sort((a, b) => attentionRank(a) - attentionRank(b) || a.entry.name.localeCompare(b.entry.name))
-				.map((server) => ({
-					value: server.entry.name,
-					label: server.entry.name,
-					description: `${describeState(server)} · ${exposureOf(server.entry)} · ${server.entry.override ? "global, project override" : (server.entry.scope ?? server.entry.source)}`,
-				})),
-			empty: `No MCP servers configured. Add them to ${resolve(getAgentDir(), "mcp.json")} or .pi/mcp.json.`,
-			confirmLabel: "manage",
-			cancelLabel: "close",
+		const { manage, signInWithUi } = createMcpManager({
+			getServers: () => servers,
+			findServer,
+			getConfigErrors: () => configErrors,
+			getOverridden: () => overridden,
+			hasProjectConfig: () => projectConfig !== undefined,
+			getSessionSignal: () => session.signal,
+			subscribe,
+			emitChange,
+			ensureDiscoveryActive,
+			track,
+			openUrl,
+			signIn,
+			signOut,
+			reconnect,
+			setEnabled,
+			setExposure,
 		});
-
-		const serverMenu = (name: string): McpMenu => {
-			const server = findServer(name);
-			if (!server) {
-				return {
-					title: name,
-					items: [],
-					empty: "This server is no longer configured.",
-					confirmLabel: "",
-					cancelLabel: "back",
-				};
-			}
-			const { entry, connection } = server;
-			const saved =
-				entry.scope === "extension"
-					? "for this session"
-					: entry.override
-						? "saved to the project mcp.json"
-						: entry.scope
-							? `saved to the ${entry.scope} mcp.json`
-							: "saved to mcp.json";
-			// Global servers without an override can be turned on or off for the trusted project alone.
-			const inProject = entry.scope === "global" && !entry.override && projectConfig !== undefined;
-			const inProjectSaved = "saved to the project mcp.json";
-			const items: SelectItem[] = [];
-			if (!isEnabled(server)) {
-				items.push({ value: "enable", label: "Enable", description: saved });
-				if (inProject) {
-					items.push({ value: "enable-project", label: "Enable in this project", description: inProjectSaved });
-				}
-			} else {
-				const state = connection?.state;
-				if (state === "needs-auth")
-					items.push({ value: "signin", label: "Sign in", description: "opens the browser" });
-				if (state === "connected" && connection) {
-					items.push({ value: "tools", label: "Tools", description: `${connection.tools.length} offered` });
-				}
-				if (state === "failed" || state === "disconnected" || state === "connected" || state === "needs-auth") {
-					items.push({ value: "reconnect", label: "Reconnect" });
-				}
-				if (state === "connected" && connection?.oauthUrl) {
-					items.push({ value: "signout", label: "Sign out", description: "deletes the stored credentials" });
-				}
-				items.push({ value: "exposure", label: "Exposure", description: exposureOf(entry) });
-				items.push({ value: "disable", label: "Disable", description: saved });
-				if (inProject) {
-					items.push({ value: "disable-project", label: "Disable in this project", description: inProjectSaved });
-				}
-			}
-			const details = [
-				describeTransport(entry),
-				`${entry.scope ?? "config"}: ${entry.source}`,
-				...(entry.override ? [`project override: ${entry.override}`] : []),
-				`State: ${describeState(server, false)}`,
-			];
-			const error = [server.message, connection?.state === "connected" ? undefined : connection?.error]
-				.filter((line): line is string => line !== undefined)
-				.join("\n");
-			return {
-				title: `MCP server ${name}`,
-				details: details.join("\n"),
-				error: error || undefined,
-				items,
-				selected: items[0]?.value,
-				confirmLabel: "select",
-				cancelLabel: "back",
-			};
-		};
-
-		const showTools = async (ui: McpUi, server: McpServer) => {
-			const exposure = exposureOf(server.entry);
-			const overridden = Object.keys(server.entry.config.toolExposure ?? {}).length > 0;
-			await ui.menu(() => ({
-				title: `Tools of ${server.entry.name}`,
-				details: `Exposure ${exposure}: ${exposure === "hidden" ? "unreachable" : EXPOSURE_DESCRIPTIONS[exposure]}${overridden ? "\nSome tools override it with toolExposure." : ""}`,
-				items: (server.connection?.tools ?? []).map((tool) => {
-					const toolExposure = getMcpToolExposure(server.entry.config, tool.name);
-					const description = firstLine(tool.description ?? "");
-					return {
-						value: tool.name,
-						label: tool.name,
-						description: toolExposure === exposure ? description : `[${toolExposure}] ${description}`,
-					};
-				}),
-				empty: "The server offers no tools.",
-				confirmLabel: "back",
-				cancelLabel: "back",
-			}));
-		};
-
-		const chooseExposure = async (ui: McpUi, server: McpServer): Promise<string | undefined> => {
-			const current = exposureOf(server.entry);
-			const choice = await ui.menu(() => ({
-				title: `Exposure of ${server.entry.name}`,
-				details:
-					server.entry.scope === "extension"
-						? `Applies to this session; the server is registered by ${server.entry.source}.`
-						: `Saved to ${server.entry.override ?? server.entry.source}.`,
-				items: (Object.keys(EXPOSURE_DESCRIPTIONS) as (keyof typeof EXPOSURE_DESCRIPTIONS)[]).map((exposure) => ({
-					value: exposure,
-					label: `${exposure === current ? "✓ " : "  "}${exposure}`,
-					description: EXPOSURE_DESCRIPTIONS[exposure],
-				})),
-				selected: current,
-				confirmLabel: "save",
-				cancelLabel: "back",
-			}));
-			if (!choice || choice === current) return undefined;
-			return setExposure(server, choice as McpExposure);
-		};
-
-		/** Sign in with the manager view's sign-in screen, which shows the URL with a copy key and cancels with Esc. */
-		const signInWithUi = (ui: McpUi, server: McpServer): Promise<string | undefined> => {
-			const title = `Sign in to ${server.entry.name}`;
-			const cancel = new AbortController();
-			const status = (message: string) => ui.status(title, message, () => cancel.abort());
-			let authorizationUrl = "";
-			status("Contacting the authorization server…");
-			return signIn(
-				server,
-				{
-					showAuthorizationUrl: (url) => {
-						authorizationUrl = url.href;
-						openUrl(url.href);
-					},
-					promptForRedirectUrl: async (signal) => {
-						const value = await ui.redirectUrl(title, authorizationUrl, signal);
-						status("Connecting…");
-						return value;
-					},
-				},
-				cancel.signal,
-			);
-		};
-
-		/** Keep the subscribed menu usable while a connection opens or closes. */
-		const runInBackground = (
-			ctx: ExtensionContext,
-			server: McpServer,
-			operation: () => Promise<string | undefined>,
-		) => {
-			const ready = operation();
-			const attempt = server.attempt;
-			const { signal } = session;
-			const finish = (message: string | undefined) => {
-				if (signal.aborted || server.attempt !== attempt || !servers.includes(server)) return;
-				server.message = message;
-				ensureDiscoveryActive(ctx);
-				emitChange();
-			};
-			void track(ready.then(finish, (error: unknown) => finish(errorMessage(error))));
-		};
-
-		const runAction = async (ui: McpUi, ctx: ExtensionContext, server: McpServer, action: string) => {
-			const { signal } = session;
-			let message: string | undefined;
-			switch (action) {
-				case "signin":
-					message = await signInWithUi(ui, server);
-					break;
-				case "reconnect":
-					// Connection state and error already report failures, including required sign-ins.
-					runInBackground(ctx, server, async () => {
-						await reconnect(server);
-						return undefined;
-					});
-					break;
-				case "signout":
-					await signOut(server);
-					break;
-				case "tools":
-					await showTools(ui, server);
-					break;
-				case "exposure":
-					message = await chooseExposure(ui, server);
-					break;
-				case "enable":
-				case "disable":
-				case "enable-project":
-				case "disable-project": {
-					const enable = action.startsWith("enable");
-					runInBackground(ctx, server, () => setEnabled(server, enable, action.endsWith("-project")));
-					break;
-				}
-			}
-			// The session ended meanwhile (for example during a sign-in), which made ctx stale.
-			if (signal.aborted) return;
-			server.message = message;
-			ensureDiscoveryActive(ctx);
-			emitChange();
-		};
-		const manage = async (ui: McpUi, ctx: ExtensionContext) => {
-			for (;;) {
-				const name = await ui.menu(serversMenu, subscribe);
-				if (!name) return;
-				for (;;) {
-					const action = await ui.menu(() => serverMenu(name), subscribe);
-					const server = findServer(name);
-					if (!action || !server) break;
-					await runAction(ui, ctx, server, action);
-				}
-			}
-		};
-
-		// ---------------------------------------------------------------------------------------
-		// Subcommands and plain status (no TUI)
-		// ---------------------------------------------------------------------------------------
-
-		const formatStatus = (): string => {
-			if (servers.length === 0 && configErrors.length === 0 && overridden.length === 0) {
-				return `No MCP servers configured. Add them to ${resolve(getAgentDir(), "mcp.json")} or .pi/mcp.json.`;
-			}
-			const lines = servers.map((server) => {
-				const { name } = server.entry;
-				const exposure = exposureOf(server.entry);
-				const connection = server.connection;
-				if (connection?.state === "needs-auth")
-					return `${name}: needs sign-in, run /mcp login ${name} (${exposure})`;
-				const tools = connection?.state === "connected" ? `, ${connection.tools.length} tools` : "";
-				const state = !isEnabled(server)
-					? "disabled"
-					: connection?.state === "disconnected"
-						? "disconnected, reconnects on next call"
-						: (connection?.state ?? "starting");
-				const error =
-					connection?.error && connection.state !== "connected"
-						? `\n    ${connection.error.split("\n").join("\n    ")}`
-						: "";
-				return `${name}: ${state}${tools} (${exposure})${error}`;
-			});
-			for (const error of configErrors) lines.push(`config error: ${error}`);
-			for (const line of overridden) lines.push(`overridden: ${line}`);
-			return lines.join("\n");
-		};
-
-		/** Resolve the server for a subcommand, asking when the name is omitted and ambiguous. */
-		const pickServer = async (
-			name: string | undefined,
-			ctx: ExtensionCommandContext,
-			options: { eligible: (server: McpServer) => boolean; preferred: (server: McpServer) => boolean; none: string },
-		): Promise<McpServer | undefined> => {
-			if (name) {
-				const server = findServer(name);
-				if (!server) ctx.ui.notify(`No MCP server named "${name}".`, "error");
-				else if (!options.eligible(server)) ctx.ui.notify(options.none, "error");
-				return server && options.eligible(server) ? server : undefined;
-			}
-			const candidates = servers.filter(options.eligible);
-			if (candidates.length === 0) {
-				ctx.ui.notify(options.none, "info");
-				return undefined;
-			}
-			const preferred = candidates.filter(options.preferred);
-			if (candidates.length === 1) return candidates[0];
-			if (preferred.length === 1) return preferred[0];
-			const choice = await ctx.ui.select(
-				"MCP server",
-				candidates.map((server) => server.entry.name),
-			);
-			return candidates.find((server) => server.entry.name === choice);
-		};
-
-		const usesOAuth = (server: McpServer) => server.connection?.oauthUrl !== undefined;
-		const oauthPick = {
-			eligible: usesOAuth,
-			preferred: (server: McpServer) => server.connection?.state === "needs-auth",
-			none: "No enabled MCP server uses OAuth. Only HTTP servers without an Authorization header do.",
-		};
-
-		const loginCommand = async (server: McpServer, ctx: ExtensionCommandContext) => {
-			const { name } = server.entry;
-			if (!ctx.hasUI) {
-				ctx.ui.notify(`Signing in to MCP server "${name}" requires interactive mode.`, "error");
-				return;
-			}
-			const { signal } = session;
-			let failure: string | undefined;
-			if (ctx.mode === "tui") {
-				await showMcpManager(ctx, async (ui) => {
-					failure = await signInWithUi(ui, server);
-				});
-			} else {
-				failure = await signIn(server, {
-					showAuthorizationUrl: (url) => {
-						ctx.ui.notify(`Sign in to MCP server "${name}" in your browser:\n${url.href}`, "info");
-						openUrl(url.href);
-					},
-					promptForRedirectUrl: (signal) =>
-						ctx.ui.input(
-							`Waiting for sign-in to "${name}". If the browser cannot reach this machine, paste the URL it was redirected to.`,
-							"http://127.0.0.1:.../callback?code=...",
-							{ signal },
-						),
-				});
-			}
-			// The session ended meanwhile, which cancelled the sign-in and made ctx stale.
-			if (signal.aborted) return;
-			if (failure) {
-				ctx.ui.notify(failure, failure === "Sign-in cancelled." ? "info" : "error");
-				return;
-			}
-			ensureDiscoveryActive(ctx);
-			ctx.ui.notify(`Signed in to MCP server "${name}" (${server.connection?.tools.length ?? 0} tools).`, "info");
-		};
 
 		pi.on("session_start", (_event, ctx) => {
 			const loaded = (options.loadConfig ?? defaultLoadConfig)(ctx);
 			configErrors = loaded.errors;
 			projectConfig = loaded.projectConfig;
 			autoEnableCodemode = loaded.autoEnableCodemode ?? true;
-			warnedUnreachable = false;
+			resetSessionState();
 			waitedForStartup = false;
 			sessionCwd = ctx.cwd;
 			modelRegistry = ctx.modelRegistry;
@@ -1200,7 +619,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			} else if (RESOURCE_TOOL_NAMES.has(tool.name)) {
 				waiting = readyServers;
 			} else {
-				const owner = toolOwners.get(event.toolName)?.split("\0", 1)[0];
+				const owner = getToolServer(event.toolName);
 				waiting = readyServers.filter((server) => server.entry.name === owner);
 			}
 			await waitForServers(waiting, ctx.signal);
@@ -1255,85 +674,22 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			await Promise.all([...backgroundActions, ...closing.map((connection) => connection.close())]);
 		});
 
-		pi.registerCommand("mcp", {
-			description: "Manage MCP servers: sign in, reconnect, enable or disable, and change exposure",
-			getArgumentCompletions: (prefix) => {
-				const [action, server, ...rest] = prefix.trimStart().split(/\s+/);
-				if (rest.length > 0) return null;
-				if (server === undefined) {
-					return ["login", "logout", "reconnect"]
-						.filter((item) => item.startsWith(action ?? ""))
-						.map((item) => ({ value: `${item} `, label: item }));
-				}
-				if (action !== "login" && action !== "logout" && action !== "reconnect") return null;
-				const items = servers
-					.filter((candidate) =>
-						action === "reconnect" ? candidate.connection !== undefined : usesOAuth(candidate),
-					)
-					.filter((candidate) => candidate.entry.name.startsWith(server))
-					.map((candidate) => ({
-						value: `${action} ${candidate.entry.name}`,
-						label: candidate.entry.name,
-						description: describeState(candidate),
-					}));
-				return items.length > 0 ? items : null;
-			},
-			handler: async (args, ctx) => {
-				const [action, name, ...extra] = args.trim().split(/\s+/).filter(Boolean);
-				if (action === undefined) {
-					if (ctx.mode === "tui") await showMcpManager(ctx, (ui) => manage(ui, ctx));
-					else {
-						await pending;
-						ctx.ui.notify(formatStatus(), "info");
-					}
-					return;
-				}
-				if (extra.length > 0) {
-					ctx.ui.notify(MCP_USAGE, "warning");
-					return;
-				}
+		registerMcpCommand(pi, {
+			getServers: () => servers,
+			findServer,
+			getConfigErrors: () => configErrors,
+			getOverridden: () => overridden,
+			getPending: async () => {
 				await pending;
-				switch (action) {
-					case "login": {
-						const server = await pickServer(name, ctx, oauthPick);
-						if (server) await loginCommand(server, ctx);
-						return;
-					}
-					case "logout": {
-						const server = await pickServer(name, ctx, oauthPick);
-						if (!server) return;
-						const removed = await signOut(server);
-						ctx.ui.notify(
-							removed
-								? `Signed out of MCP server "${server.entry.name}".`
-								: `No stored credentials for MCP server "${server.entry.name}".`,
-							"info",
-						);
-						return;
-					}
-					case "reconnect": {
-						const server = await pickServer(name, ctx, {
-							eligible: (candidate) => candidate.connection !== undefined,
-							preferred: (candidate) =>
-								candidate.connection?.state === "failed" || candidate.connection?.state === "disconnected",
-							none: "No enabled MCP server to reconnect.",
-						});
-						if (!server) return;
-						const failure = await reconnect(server);
-						if (failure) ctx.ui.notify(failure, "error");
-						else {
-							ensureDiscoveryActive(ctx);
-							ctx.ui.notify(
-								`Reconnected to MCP server "${server.entry.name}" (${describeState(server)}).`,
-								"info",
-							);
-						}
-						return;
-					}
-					default:
-						ctx.ui.notify(MCP_USAGE, "warning");
-				}
 			},
+			getSessionSignal: () => session.signal,
+			openUrl,
+			signIn,
+			signOut,
+			reconnect,
+			ensureDiscoveryActive,
+			manage,
+			signInWithUi,
 		});
 	};
 }

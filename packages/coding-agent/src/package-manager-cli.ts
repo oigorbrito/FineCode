@@ -42,7 +42,7 @@ import { spawnProcess, spawnProcessSync, waitForChildProcess } from "./utils/chi
 import { canonicalizePath, getCwdRelativePath } from "./utils/paths.ts";
 import { getPiUserAgent } from "./utils/pi-user-agent.ts";
 import { stripBom } from "./utils/text.ts";
-import { formatVersionCheckError, getLatestPiRelease, isNewerPackageVersion } from "./utils/version-check.ts";
+import { formatVersionCheckError, getLatestPackageRelease, isNewerPackageVersion } from "./utils/version-check.ts";
 import {
 	cleanupWindowsSelfUpdateQuarantine,
 	quarantineWindowsNativeDependencies,
@@ -57,6 +57,8 @@ const MANAGED_INSTALL_MARKER = "managed-install.json";
 const MANAGED_RELEASE_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 function getActiveManagedInstallRoot(): string | undefined {
+	// The pi.dev installer serves only Pi releases; a FineCode build never takes the managed path.
+	if (PACKAGE_NAME === "finecode") return undefined;
 	const configuredRoot = process.env.PI_MANAGED_INSTALL_ROOT?.trim();
 	if (!configuredRoot) return undefined;
 
@@ -67,17 +69,27 @@ function getActiveManagedInstallRoot(): string | undefined {
 	if (getCwdRelativePath(canonicalizePath(getPackageDir()), releasesDir) === undefined) return undefined;
 
 	const markerPath = join(managedRoot, MANAGED_INSTALL_MARKER);
+	let marker: { kind?: unknown; layout?: unknown; schemaVersion?: unknown; entrypoint?: { path?: unknown } };
 	try {
-		const marker = JSON.parse(stripBom(readFileSync(markerPath, "utf8"))) as {
-			kind?: unknown;
-			layout?: unknown;
-			schemaVersion?: unknown;
-		};
+		marker = JSON.parse(stripBom(readFileSync(markerPath, "utf8")));
 		if (marker.kind !== "pi-managed-install" || marker.schemaVersion !== 1 || marker.layout !== "releases-v1") {
 			throw new Error();
 		}
 	} catch {
 		throw new Error(`Managed install marker is missing or invalid: ${markerPath}`);
+	}
+
+	// install.ps1 records a Windows entrypoint (C:\...\pi.cmd). WSL can run that install
+	// through its sh launcher on Linux Node, where an update would rebuild it with Linux npm.
+	const entrypointPath = marker.entrypoint?.path;
+	if (
+		process.platform !== "win32" &&
+		typeof entrypointPath === "string" &&
+		/^(?:[A-Za-z]:\\|\\\\)/.test(entrypointPath)
+	) {
+		throw new Error(
+			`This is the Windows installation of ${APP_NAME}, run from WSL. Running the Windows installation from WSL is unsupported, so it cannot update itself here. Update it from Windows, or install ${APP_NAME} in WSL.`,
+		);
 	}
 
 	return managedRoot;
@@ -717,9 +729,10 @@ interface SelfUpdatePlan {
 }
 
 async function getSelfUpdatePlan(force: boolean): Promise<SelfUpdatePlan> {
-	let latestRelease: Awaited<ReturnType<typeof getLatestPiRelease>>;
+	// The app's own release channel: a FineCode build must not install whatever pi.dev advertises.
+	let latestRelease: Awaited<ReturnType<typeof getLatestPackageRelease>>;
 	try {
-		latestRelease = await getLatestPiRelease(VERSION, { retry: true });
+		latestRelease = await getLatestPackageRelease(VERSION, { retry: true });
 	} catch (error: unknown) {
 		throw new Error(`Could not determine latest ${APP_NAME} version: ${formatVersionCheckError(error)}`, {
 			cause: error,

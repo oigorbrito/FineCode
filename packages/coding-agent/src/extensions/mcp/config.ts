@@ -232,3 +232,12 @@ function editMcpServers(
 	mkdirSync(dirname(path), { recursive: true });
 	writeFileSync(path, `${JSON.stringify(parsed, null, indent)}\n`);
 }
+
+export function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+export function describeTransport(entry: McpServerEntry): string {
+	const { config } = entry;
+	return "url" in config ? config.url : [config.command, ...(config.args ?? [])].join(" ");
+}

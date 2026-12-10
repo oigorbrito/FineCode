@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking Changes
+
+- Removed install telemetry: the `enableInstallTelemetry` setting and the `PI_TELEMETRY` variable are gone. Provider attribution (FineCode headers) is now always sent; there is no setting to disable it.
+
+### Security
+
+- Bump `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m) and `minimatch` to 11.0.9 (GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75, GHSA-c859-jr93-m5j4).
+
+### Fixed
+
+- `auth print-api-key` and `print-bearer-token` resolve `--model` without `--provider` for keys from environment variables or `models.json`.
+- Detect WSL without the WSL environment variables.
+- Keep `$` in exported HTML.
+- Exported session headers count all usage.
+
 ## [0.0.1] - 2026-11-24
 
 ### Added

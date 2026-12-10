@@ -87,7 +87,7 @@ As opções de ferramentas da CLI substituem esta configuração em uma execuç�
 
 Os valores de tokens da compactação devem ser inteiros seguros não negativos. Cada valor é resolvido independentemente a partir da substituição correspondente do modelo, depois da configuração comum de compactação e, por fim, do padrão integrado. Os objetos do projeto e do usuário são mesclados antes da consulta por modelo.
 
-Consulte a [Referência de compactação](../compaction.md) para conhecer os limites, o resumo e o comportamento da validação.
+Consulte a [Referência de compactação](compaction.md) para conhecer os limites, o resumo e o comportamento da validação.
 
 ### Resumos de ramificações
 
@@ -123,7 +123,7 @@ Consulte a [Referência de compactação](../compaction.md) para conhecer os lim
 | `markdown.codeBlockIndent` | string | `"  "` | Prefixo usado para indentar blocos de código renderizados. |
 | `markdown.mermaid` | `"off" \| "final" \| "streaming"` | `"streaming"` | Modo de renderização do Mermaid. |
 
-Consulte [Temas](../themes.md) e [Configuração do terminal](terminal-setup.md) para detalhes de formato e plataforma.
+Consulte [Temas](themes.md) e [Configuração do terminal](terminal-setup.md) para detalhes de formato e plataforma.
 
 ## Rede e novas tentativas
 
@@ -160,7 +160,7 @@ Os caminhos de recursos nas configurações do usuário são resolvidos a partir
 
 | Configuração | Tipo | Padrão | Descrição |
 |---|---|---|---|
-| `packages` | array | `[]` | Fontes de pacotes FineCode npm, git ou locais. Consulte [Pacotes FineCode](../packages.md). |
+| `packages` | array | `[]` | Fontes de pacotes FineCode npm, git ou locais. Consulte [Pacotes FineCode](packages.md). |
 | `extensions` | `string[]` | `[]` | Arquivos ou diretórios de extensões. |
 | `skills` | `string[]` | `[]` | Arquivos ou diretórios de skills. |
 | `prompts` | `string[]` | `[]` | Arquivos ou diretórios de modelos de prompt. |
@@ -176,6 +176,5 @@ As extensões integradas são identificadas em `extensions` como `builtin:mcp`, 
 | Configuração | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `collapseChangelog` | boolean | `false` | Mostra um changelog resumido após uma atualização. |
-| `enableInstallTelemetry` | boolean | `true` | Habilita o envio anônimo de relatórios de instalação/atualização para builds do Pi e determinados cabeçalhos de atribuição de provedores. O FineCode não envia relatórios de instalação ao Pi upstream; na interface de configurações do FineCode, esta opção é chamada `Provider attribution` e controla os cabeçalhos compatíveis dos provedores FineCode. Não controla as verificações de atualização. |
 | `enableAnalytics` | boolean | `false` | Aceita compartilhar dados de análise. Atualmente, só é usado pela configuração experimental da primeira execução. |
 | `warnings.anthropicExtraUsage` | boolean | `true` | Avisa quando a autenticação por assinatura Anthropic pode usar consumo extra pago. |
