@@ -72,3 +72,7 @@ Use GitHub Issues para defeitos não sensíveis. Vulnerabilidades de segurança 
 `product_stage` em `policy/project-state.json` é apenas informativo. Termos como `MVP` **não** são tratados como prova de um nível de maturidade OpenSSF.
 
 O alvo normativo de maturidade de segurança é `osps_target_level`, e toda promoção deve ser sustentada por evidências observáveis. Consulte `docs/MATURITY.md`.
+
+## Pesquisa do Pi original
+
+[Pesquisa e evidências transferidas do SWH](docs/research/pi-swh/README.md): Virtual Models, Jev oficial, benchmarks e testes reproduzíveis. A integração Pi + Switchyard permanece no SWH.

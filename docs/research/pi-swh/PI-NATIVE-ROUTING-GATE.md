@@ -1,0 +1,5 @@
+# Native Pi routing gate
+
+Pinned original Pi 1.10.0 source at fa1dfe54714cb1f59a5d53d2fc84cbf3d9735e00. Four upstream suites, no source edits, simulated providers, no credentials and network disabled during tests. router/auto is a test/example policy identifier, not an independently validated built-in economic algorithm. Jev example classifies first request (threshold 0.5), selects Sol or Terra, switches to Luna after first successful edit/write and stays there on the branch. No automatic re-escalation. Tests cannot establish quality, real classifier accuracy or CPA. Economic gate remains pending: same tasks, fixed Luna/Terra/Sol and effort controls, fresh sessions, actual all-in costs including classifier and cache, paired quality margin -3 pp. No paid inference authorized.
+
+Initial run 49120881259 (job 151101675482): four suite import failures, zero tests executed, missing compiled pi-schema exports. Repository harness succeeded. Upstream CI builds before testing; correction invokes upstream build:offline after catalog hydration with build network disabled. No test or candidate edits. Retest pending.

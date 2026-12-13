@@ -22,3 +22,7 @@ Antes de alterar código ou documentação:
 8. Não adicione uma afirmação de segurança, release, arquitetura ou conformidade sem que a evidência de suporte seja versionada ou verificável externamente.
 9. Prefira a menor alteração que feche uma lacuna documentada. Não adicione controles apenas por aparência.
 10. Após alterações materiais no projeto, execute novamente o harness e os testes.
+
+## Escopo de pesquisa Pi (decisão 2026-12-13)
+
+FineCode é o destino da pesquisa sobre Pi original, configurações e extensões upstream. Leia [o índice transferido](docs/research/pi-swh/README.md). Preserve originalidade e diferencie testes simulados de benchmarks econômicos. SWH é responsável pela arquitetura Pi + Switchyard Stage Router. Não realizar inferência paga, treinamento ou alterações upstream sem autorização.

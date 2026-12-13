@@ -103,15 +103,32 @@ class ReviewDraftTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_import_one_routes_incompatible_initial_patch_to_review_draft(self):
+        self._assert_initial_patch_failure(reverse_returncode=1,
+                                           expected="review_only_created")
+
+    def test_import_one_recognizes_already_applied_initial_patch(self):
+        self._assert_initial_patch_failure(reverse_returncode=0,
+                                           expected="existing")
+
+    def _assert_initial_patch_failure(self, reverse_returncode, expected):
         calls = []
+        patch_bytes = b"diff --git a/a b/a"
+        apply_cmd = ("apply", *importer.EXCLUDE_APPLY_ARGS, "--3way", "--index", "-")
+        reverse_cmd = ("apply", *importer.EXCLUDE_APPLY_ARGS, "--reverse", "--check", "-")
         def fake_git(*args, **kwargs):
             calls.append(args)
-            if args[:3] == ("apply", "--3way", "--index"):
-                return SimpleNamespace(returncode=1, stdout=b"")
+            if args == apply_cmd or args == reverse_cmd:
+                self.assertEqual(kwargs.get("input_data"), patch_bytes)
+                self.assertFalse(kwargs.get("ok"))
+                return SimpleNamespace(
+                    returncode=1 if args == apply_cmd else reverse_returncode,
+                    stdout=b"")
+            if args[0] == "apply":
+                raise AssertionError(args)
             return SimpleNamespace(returncode=0, stdout=b"")
         def fake_api(path, method="GET", data=None, accept=None):
             if path.endswith("/pulls/42") and accept == "application/vnd.github.v3.patch":
-                return b"diff --git a/a b/a"
+                return patch_bytes
             if path.endswith("/pulls/42") and method == "GET":
                 return UPSTREAM
             raise AssertionError((path, method, accept))
@@ -120,9 +137,13 @@ class ReviewDraftTests(unittest.TestCase):
              patch.object(importer, "git", side_effect=fake_git), \
              patch.object(importer, "stage_conflict_review", return_value="review_only_created") as stage:
             result = importer.import_one({"number": 42})
-        self.assertEqual(result, "review_only_created")
-        stage.assert_called_once_with(UPSTREAM, "upstream/pi-pr-42")
-        self.assertTrue(any(cmd[:3] == ("apply", "--3way", "--index") for cmd in calls))
+        self.assertEqual(result, expected)
+        if reverse_returncode:
+            stage.assert_called_once_with(UPSTREAM, "upstream/pi-pr-42")
+        else:
+            stage.assert_not_called()
+        self.assertEqual([cmd for cmd in calls if cmd[0] == "apply"],
+                         [apply_cmd, reverse_cmd])
         self.assertFalse(any(cmd[0] == "push" for cmd in calls))
 
 
