@@ -16,6 +16,8 @@ import { openBrowser } from "../../utils/open-browser.ts";
 import { questionTerminal } from "../../utils/terminal-question.ts";
 import {
 	addMcpServerConfig,
+	describeTransport,
+	errorMessage,
 	getMcpToolExposure,
 	type LoadedMcpConfig,
 	loadMcpConfig,
@@ -111,15 +113,6 @@ interface ServerReport {
 	/** Whether the server offers resources. They are not listed: listing every one can take long. */
 	resources?: true;
 	error?: string;
-}
-
-function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
-
-function describeTransport(entry: McpServerEntry): string {
-	const { config } = entry;
-	return "url" in config ? config.url : [config.command, ...(config.args ?? [])].join(" ");
 }
 
 function getAuthProvider(entry: McpServerEntry): string | undefined {

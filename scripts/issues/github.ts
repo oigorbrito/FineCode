@@ -1,24 +1,9 @@
-// Local copy of the repository's issues (the corpus), synced incrementally with the gh CLI, plus keyword search.
+// Local copy of the repository's pull requests, synced incrementally with the gh CLI.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { isDeepStrictEqual } from "node:util";
 
 export const REPO = "earendil-works/pi";
 const MAX_BODY = 16_000;
-
-export interface Issue {
-	number: number;
-	title: string;
-	body: string;
-	state: "open" | "closed";
-	stateReason: string | null;
-	labels: string[];
-	author: string;
-	association: string;
-	createdAt: string;
-	updatedAt: string;
-	comments: number;
-}
 
 export type PullRequestDecisionStatus = "pending" | "port" | "adapt" | "decline";
 
@@ -86,11 +71,12 @@ export interface PullRequest {
 
 interface CorpusFile {
 	syncedAt: string;
-	issues: Record<string, Issue>;
 	pullRequests?: Record<string, PullRequest>;
 }
 
-interface IssueSyncRecord extends Issue {
+/** Issues are read only to find the pull requests that changed; their content is not kept. */
+interface IssueSyncRecord {
+	number: number;
 	isPullRequest: boolean;
 }
 
@@ -122,8 +108,7 @@ const TIMELINE_EVENT_TYPES: Record<string, PullRequestEvent["type"]> = {
 	unlabeled: "unlabeled",
 };
 
-const ISSUE_FIELDS =
-	'{number, title, body: (.body // ""), state, stateReason: .state_reason, labels: [.labels[].name], author: .user.login, association: .author_association, createdAt: .created_at, updatedAt: .updated_at, comments, isPullRequest: (.pull_request != null)}';
+const ISSUE_SYNC_FIELDS = '{number, isPullRequest: (.pull_request != null)}';
 const PULL_REQUEST_FIELDS =
 	'{number, title, body: (.body // ""), state, draft, merged: (.merged_at != null), mergedAt: .merged_at, closedAt: .closed_at, labels: [.labels[].name], author: .user.login, association: .author_association, createdAt: .created_at, updatedAt: .updated_at, comments, headRef: .head.ref, headSha: .head.sha, baseRef: .base.ref, baseSha: .base.sha, mergeCommitSha: .merge_commit_sha, htmlUrl: .html_url}';
 const PULL_REQUEST_COMMIT_FIELDS =
@@ -218,23 +203,17 @@ export class Corpus {
 		this.api = api;
 		this.data = existsSync(path)
 			? (JSON.parse(readFileSync(path, "utf8")) as CorpusFile)
-			: { syncedAt: new Date(Date.now() - initialDays * 86_400_000).toISOString(), issues: {}, pullRequests: {} };
+			: { syncedAt: new Date(Date.now() - initialDays * 86_400_000).toISOString(), pullRequests: {} };
 		this.data.pullRequests ??= {};
+		// Corpora saved by earlier versions also hold issue content; it is dropped on the next save.
+		delete (this.data as { issues?: unknown }).issues;
 	}
 
 	get syncedAt(): string {
 		return this.data.syncedAt;
 	}
 
-	get(number: number): Issue | undefined {
-		return this.data.issues[number];
-	}
-
-	all(): Issue[] {
-		return Object.values(this.data.issues);
-	}
-
-	/** Fetch changed issues incrementally and refresh open PRs without writing to GitHub. */
+	/** Find the pull requests that changed through the issues endpoint, and refresh open PRs, without writing to GitHub. */
 	async sync(): Promise<number> {
 		const startedAt = new Date(Date.now() - 60_000).toISOString();
 		const historySince = new Date(Date.parse(this.data.syncedAt) - 60_000).toISOString();
@@ -256,21 +235,13 @@ export class Corpus {
 				"direction=asc",
 				"--paginate",
 				"--jq",
-				`.[] | ${ISSUE_FIELDS}`,
+				`.[] | ${ISSUE_SYNC_FIELDS}`,
 			]),
 		);
 		const changedPullRequests = new Set<number>();
 		let count = 0;
 		for (const record of issueRecords) {
-			if (record.isPullRequest) {
-				changedPullRequests.add(record.number);
-				continue;
-			}
-			const { isPullRequest: _isPullRequest, ...issue } = record;
-			issue.body = truncateBody(issue.body);
-			const unchanged = isDeepStrictEqual(this.data.issues[issue.number], issue);
-			this.data.issues[issue.number] = issue;
-			if (!unchanged) count++;
+			if (record.isPullRequest) changedPullRequests.add(record.number);
 		}
 
 		const openPullRequests = parseJsonLines<PullRequestSnapshot>(
@@ -522,70 +493,6 @@ export class Corpus {
 		writeFileSync(`${this.path}.tmp`, JSON.stringify(this.data));
 		renameSync(`${this.path}.tmp`, this.path);
 	}
-
-	/** Keyword search over titles and bodies, ranked by inverse document frequency; title hits weigh more. */
-	search(query: string, exclude: number, limit = 10): Issue[] {
-		const terms = tokenize(query);
-		if (terms.length === 0) return [];
-		const issues = this.all().filter((issue) => issue.number !== exclude);
-		const docs = issues.map((issue) => ({ issue, title: issue.title.toLowerCase(), body: issue.body.toLowerCase() }));
-		const phrase = query.toLowerCase().trim();
-		const weights = terms.map((term) => {
-			const df = docs.filter((doc) => doc.title.includes(term) || doc.body.includes(term)).length;
-			return Math.log((docs.length + 1) / (df + 1));
-		});
-		return docs
-			.map((doc) => {
-				let score = 0;
-				terms.forEach((term, i) => {
-					if (doc.title.includes(term)) score += 3 * weights[i]!;
-					else if (doc.body.includes(term)) score += weights[i]!;
-				});
-				if (phrase.length > 8 && (doc.title.includes(phrase) || doc.body.includes(phrase))) score *= 2;
-				return { issue: doc.issue, score };
-			})
-			.filter((hit) => hit.score > 0)
-			.sort((a, b) => b.score - a.score)
-			.slice(0, limit)
-			.map((hit) => hit.issue);
-	}
-
-	/** How many issues the author filed before, and how many of those maintainers acted on. */
-	authorStats(issue: Issue): { prior: number; actedOn: number } {
-		const prior = this.all().filter((other) => other.author === issue.author && other.number < issue.number);
-		return { prior: prior.length, actedOn: prior.filter(isActedOn).length };
-	}
-}
-
-/** Open, fixed, or prioritized: a maintainer considered it worth working on. */
-export function isActedOn(issue: Issue): boolean {
-	return (
-		issue.state === "open" ||
-		issue.stateReason === "completed" ||
-		issue.labels.includes("p0") ||
-		issue.labels.includes("p1")
-	);
-}
-
-export function issueStatus(issue: Issue): string {
-	const labels = issue.labels.filter((label) => ["p0", "p1", "no-action", "untriaged"].includes(label));
-	const state = issue.state === "open" ? "open" : `closed${issue.stateReason ? `:${issue.stateReason}` : ""}`;
-	return labels.length ? `${state} ${labels.join(",")}` : state;
-}
-
-const STOPWORDS = new Set(
-	"the and for with that this from when not are was but can does doesn have into after before about pi's pi issue bug feature request support add allow should".split(
-		" ",
-	),
-);
-
-function tokenize(text: string): string[] {
-	const terms = text
-		.toLowerCase()
-		.split(/[^a-z0-9_./:-]+/)
-		.map((term) => term.replace(/^[./:-]+|[./:-]+$/g, ""))
-		.filter((term) => term.length >= 3 && !STOPWORDS.has(term));
-	return [...new Set(terms)];
 }
 
 export function gh(args: string[]): Promise<string> {

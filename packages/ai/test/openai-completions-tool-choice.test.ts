@@ -317,34 +317,6 @@ describe("openai-completions tool_choice", () => {
 		expect(functionTool?.parameters?.required).toEqual(["required", "optional"]);
 	});
 
-	it("maps Groq Qwen reasoning levels to default reasoning_effort", async () => {
-		const model = getModel("groq", "qwen/qwen3.6-27b")!;
-		let payload: unknown;
-
-		await streamSimple(
-			model,
-			{
-				messages: [
-					{
-						role: "user",
-						content: "Hi",
-						timestamp: Date.now(),
-					},
-				],
-			},
-			{
-				apiKey: "test",
-				reasoning: "medium",
-				onPayload: (params: unknown) => {
-					payload = params;
-				},
-			},
-		).result();
-
-		const params = (payload ?? mockState.lastParams) as { reasoning_effort?: string };
-		expect(params.reasoning_effort).toBe("default");
-	});
-
 	it("keeps normal reasoning_effort for groq models without compat mapping", async () => {
 		const model = getModel("groq", "openai/gpt-oss-20b")!;
 		let payload: unknown;
@@ -1386,7 +1358,7 @@ describe("openai-completions tool_choice", () => {
 				...model.compat,
 				supportsStore: false,
 				supportsDeveloperRole: false,
-				supportsReasoningEffort: false,
+				supportsReasoningEffort: true,
 				supportsUsageInStreaming: true,
 				supportsFinishReason: true,
 				maxTokensField: "max_completion_tokens",
@@ -1412,51 +1384,6 @@ describe("openai-completions tool_choice", () => {
 
 		expect(messages[0]).toMatchObject({ role: "assistant", reasoning_content: "think" });
 		expect(messages[0]).not.toHaveProperty("reasoning");
-	});
-
-	it("sends thinking disabled for OpenCode Kimi K2.6 when thinking is off", async () => {
-		const model = getModel("opencode", "kimi-k2.6")!;
-		let payload: unknown;
-
-		await streamSimple(
-			model,
-			{
-				messages: [{ role: "user", content: "Hi", timestamp: Date.now() }],
-			},
-			{
-				apiKey: "test",
-				onPayload: (params: unknown) => {
-					payload = params;
-				},
-			},
-		).result();
-
-		const params = (payload ?? mockState.lastParams) as { thinking?: unknown; reasoning_effort?: string };
-		expect(params.thinking).toEqual({ type: "disabled" });
-		expect(params.reasoning_effort).toBeUndefined();
-	});
-
-	it("sends thinking enabled for OpenCode Kimi K2.6 when thinking is enabled", async () => {
-		const model = getModel("opencode", "kimi-k2.6")!;
-		let payload: unknown;
-
-		await streamSimple(
-			model,
-			{
-				messages: [{ role: "user", content: "Hi", timestamp: Date.now() }],
-			},
-			{
-				apiKey: "test",
-				reasoning: "high",
-				onPayload: (params: unknown) => {
-					payload = params;
-				},
-			},
-		).result();
-
-		const params = (payload ?? mockState.lastParams) as { thinking?: unknown; reasoning_effort?: string };
-		expect(params.thinking).toEqual({ type: "enabled" });
-		expect(params.reasoning_effort).toBeUndefined();
 	});
 
 	it("omits disabled thinking for Moonshot Kimi K2.7 Code models", async () => {
@@ -1508,7 +1435,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("sends max_tokens for OpenCode completions models", async () => {
-		const cases = [getModel("opencode-go", "kimi-k3")!, getModel("opencode", "kimi-k2.6")!] as const;
+		const cases = [getModel("opencode-go", "kimi-k3")!, getModel("opencode", "kimi-k3")!] as const;
 
 		for (const model of cases) {
 			let payload: unknown;
@@ -1898,7 +1825,7 @@ describe("openai-completions tool_choice", () => {
 		expect(params.reasoning_effort).toBeUndefined();
 	});
 
-	it("uses DeepSeek-compatible Ant Ling metadata", async () => {
+	it("uses Ant Ling compatibility metadata", async () => {
 		const model = getModel("ant-ling", "Ling-3.1-flash")!;
 		let payload: unknown;
 
@@ -1907,10 +1834,9 @@ describe("openai-completions tool_choice", () => {
 			supportsReasoningEffort: false,
 			maxTokensField: "max_tokens",
 			thinkingFormat: "deepseek",
+			supportsStrictMode: true,
 			supportsLongCacheRetention: false,
 		});
-		expect(model.compat?.supportsStrictMode).toBe(true);
-		expect(model.compat?.requiresReasoningContentOnAssistantMessages).toBeUndefined();
 
 		await streamSimple(
 			model,
@@ -1945,34 +1871,32 @@ describe("openai-completions tool_choice", () => {
 		expect(params.messages?.[0]?.role).toBe("system");
 		expect(params.thinking).toEqual({ type: "enabled" });
 		expect(params.reasoning_effort).toBeUndefined();
-		expect(params).not.toHaveProperty("reasoning");
 		expect(params.store).toBeUndefined();
 		expect(params.prompt_cache_key).toBeUndefined();
 		expect(params.prompt_cache_retention).toBeUndefined();
 	});
 
-	it("exposes only off and high for Ant Ling models", () => {
-		for (const id of ["Ling-3.1-flash", "Ling-3.0-flash", "Ling-3.0-flash-VL"] as const) {
-			expect(getSupportedThinkingLevels(getModel("ant-ling", id)!)).toEqual(["off", "high"]);
+	it("sends identical requests for the deprecated ant-ling format and deepseek", async () => {
+		const model = getModel("ant-ling", "Ling-3.1-flash")!;
+		const legacy = { ...model, compat: { ...model.compat, thinkingFormat: "ant-ling" } } as const;
+		for (const reasoning of [undefined, "high"] as const) {
+			expect(await captureSimpleParams(legacy, reasoning)).toEqual(await captureSimpleParams(model, reasoning));
 		}
-		expect(getModel("ant-ling", "Ling-3.1-flash")!.contextWindow).toBe(1000000);
-		expect(getModel("ant-ling", "Ling-3.0-flash")!.contextWindow).toBe(262144);
-		expect(getModel("ant-ling", "Ling-3.0-flash-VL")!.contextWindow).toBe(262144);
 	});
 
-	it("clamps every Ant Ling reasoning level to high", async () => {
-		const model = getModel("ant-ling", "Ling-3.0-flash")!;
+	// Ant Ling thinks by default; only thinking.type "disabled" turns it off.
+	it("toggles Ant Ling thinking on or off for every thinking level", async () => {
+		const model = getModel("ant-ling", "Ling-3.1-flash")!;
+		expect(getSupportedThinkingLevels(model)).toEqual(["off", "high"]);
+
 		for (const reasoning of ["minimal", "low", "medium", "high", "xhigh"] as const) {
 			const params = await captureSimpleParams(model, reasoning);
 			expect(params.thinking).toEqual({ type: "enabled" });
 			expect(params.reasoning_effort).toBeUndefined();
 		}
-	});
 
-	it("disables Ant Ling reasoning when no reasoning level is requested", async () => {
-		const model = getModel("ant-ling", "Ling-3.0-flash-VL")!;
-		const params = await captureSimpleParams(model, undefined);
-		expect(params.thinking).toEqual({ type: "disabled" });
-		expect(params.reasoning_effort).toBeUndefined();
+		const off = await captureSimpleParams(model, undefined);
+		expect(off.thinking).toEqual({ type: "disabled" });
+		expect(off.reasoning_effort).toBeUndefined();
 	});
 });

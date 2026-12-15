@@ -9,13 +9,13 @@ No modo interativo, use `/settings` para alterar as preferências mais comuns. P
 <a id="agent-directory"></a>
 ## Diretório do agente
 
-Abaixo, o diretório do agente é representado por `<agent-dir>`. Defina sua localização com a variável de ambiente `PI_CODING_AGENT_DIR` ou com a opção [`agentDir`](../sdk.md) do SDK.
+Abaixo, o diretório do agente é representado por `<agent-dir>`. Defina sua localização com a variável de ambiente `PI_CODING_AGENT_DIR` ou com a opção [`agentDir`](sdk.md) do SDK.
 
 | Caminho | Finalidade |
 |---|---|
 | `<agent-dir>/settings.json` | [Configurações](settings.md) do usuário, incluindo preferências, padrões, caminhos de recursos e declarações de pacotes FineCode. |
 | `<agent-dir>/keybindings.json` | [Atalhos de teclado](keybindings.md) personalizados para a interface de terminal e o aplicativo. |
-| `<agent-dir>/mcp.json` | [Servidores MCP](../mcp.md) disponíveis em todos os projetos. |
+| `<agent-dir>/mcp.json` | [Servidores MCP](mcp.md) disponíveis em todos os projetos. |
 | `<agent-dir>/models.json` | [Endpoints compatíveis, modelos e substituições de modelos](models.md#configure-a-compatible-endpoint). |
 | `<agent-dir>/auth.json` | Chaves de API e credenciais OAuth salvas. |
 | `<agent-dir>/AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md` ou `CLAUDE.MD` | Instruções do usuário aplicadas em todos os diretórios de trabalho. |
@@ -23,15 +23,15 @@ Abaixo, o diretório do agente é representado por `<agent-dir>`. Defina sua loc
 | `<agent-dir>/APPEND_SYSTEM.md` | Acrescenta instruções ao prompt de sistema do FineCode. |
 | `<agent-dir>/extensions/` | [Extensões](extensions.md) do usuário. |
 | `<agent-dir>/skills/` | [Skills](skills.md) do usuário e seus arquivos de apoio. |
-| `<agent-dir>/prompts/` | [Modelos de prompt](../prompt-templates.md) do usuário, expostos como comandos de barra. |
-| `<agent-dir>/themes/` | Arquivos de [tema](../themes.md) do usuário. |
+| `<agent-dir>/prompts/` | [Modelos de prompt](prompt-templates.md) do usuário, expostos como comandos de barra. |
+| `<agent-dir>/themes/` | Arquivos de [tema](themes.md) do usuário. |
 
 ## Diretório `.pi` do projeto
 
 | Caminho | Finalidade |
 |---|---|
 | `.pi/settings.json` | [Configurações](settings.md) do projeto, caminhos de recursos e declarações de pacotes FineCode. |
-| `.pi/mcp.json` | [Servidores MCP](../mcp.md) do projeto. |
+| `.pi/mcp.json` | [Servidores MCP](mcp.md) do projeto. |
 | `.pi/SYSTEM.md` | Substitui o prompt de sistema do projeto. |
 | `.pi/APPEND_SYSTEM.md` | Acrescenta instruções específicas do projeto ao prompt de sistema. |
 | `.pi/extensions/` | Extensões do projeto. |

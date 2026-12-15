@@ -18,6 +18,24 @@ function selectedModelId(selector: ModelSelectorComponent): string | undefined {
 	return row?.replace(/^→\s*(✓\s*)?/, "").split(" ")[0];
 }
 
+// A provider key set in the developer's shell makes that provider configured, which adds its real catalog
+// models to these fixtures. Hide the keys for the duration of each test.
+const hiddenApiKeys = new Map<string, string>();
+
+function clearApiKeyEnv(): void {
+	for (const [name, value] of Object.entries(process.env)) {
+		if (name.endsWith("_API_KEY") && value !== undefined) {
+			hiddenApiKeys.set(name, value);
+			delete process.env[name];
+		}
+	}
+}
+
+function restoreApiKeyEnv(): void {
+	for (const [name, value] of hiddenApiKeys) process.env[name] = value;
+	hiddenApiKeys.clear();
+}
+
 describe("model selector", () => {
 	let harness: Harness | undefined;
 
@@ -27,11 +45,13 @@ describe("model selector", () => {
 
 	beforeEach(() => {
 		setKeybindings(new KeybindingsManager());
+		clearApiKeyEnv();
 	});
 
 	afterEach(() => {
 		harness?.cleanup();
 		harness = undefined;
+		restoreApiKeyEnv();
 	});
 
 	it("keeps the current model marked while browsing", async () => {
@@ -136,6 +156,31 @@ describe("model selector", () => {
 
 		expect(selectedModelId(selector)).toBe(browsed);
 		expect(browsed).not.toBe("alpha-1");
+		selector.dispose();
+	});
+
+	// #12676
+	it("continues the search term from /model <term> when typing", async () => {
+		harness = await createHarness({
+			models: [{ id: "alpha-1" }, { id: "alpha-2" }, { id: "beta-1" }],
+		});
+		const onSelect = vi.fn();
+		const selector = new ModelSelectorComponent(
+			createFakeTui(),
+			undefined,
+			harness.session.modelRuntime,
+			[],
+			onSelect,
+			() => {},
+			"alpha",
+		);
+
+		selector.handleInput("-");
+		selector.handleInput("2");
+		expect(selector.getSearchInput().getValue()).toBe("alpha-2");
+
+		selector.handleInput("\r");
+		expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "alpha-2" }));
 		selector.dispose();
 	});
 

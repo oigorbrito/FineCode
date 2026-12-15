@@ -95,7 +95,7 @@ describe("collapsible message components", () => {
 			{
 				kind: "compaction summary",
 				messageType: "summary",
-				header: "Compacted from 1,234 tokens",
+				header: `Compacted from ${(1234).toLocaleString()} tokens`, // the component formats counts with the locale
 				create: () =>
 					new CompactionSummaryMessageComponent(
 						{ role: "compactionSummary", summary: "details", tokensBefore: 1234, timestamp: Date.now() },

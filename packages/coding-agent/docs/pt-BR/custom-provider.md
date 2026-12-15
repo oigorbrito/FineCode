@@ -172,4 +172,4 @@ Teste, no mínimo:
 
 Os testes de provedores do Pi upstream em [`packages/ai/test`](https://github.com/earendil-works/pi/tree/main/packages/ai/test) são referências úteis para o comportamento dos provedores integrados. Adapte os testes relevantes em vez de depender somente de prompts manuais.
 
-Durante o desenvolvimento, execute a extensão diretamente; depois, mova-a para um local de extensões descoberto ou distribua-a por um [pacote FineCode](../packages.md). Use `/reload` depois de alterar uma extensão de provedor descoberta durante uma sessão ativa.
+Durante o desenvolvimento, execute a extensão diretamente; depois, mova-a para um local de extensões descoberto ou distribua-a por um [pacote FineCode](packages.md). Use `/reload` depois de alterar uma extensão de provedor descoberta durante uma sessão ativa.

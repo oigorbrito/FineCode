@@ -10,6 +10,9 @@
 ### Fixed
 
 - Fixed requests to servers that echo request IDs as strings (`"1"` for `1`) timing out instead of matching the response ([#12205](https://github.com/earendil-works/pi/issues/12205))
+- Stdio transport ends the process group of a server that exited on its own.
+- `OAuthCallbackServer` answers 400 to a request target that is not a URL.
+- Bump `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m).
 
 ## [1.6.0] - 2026-11-20
 

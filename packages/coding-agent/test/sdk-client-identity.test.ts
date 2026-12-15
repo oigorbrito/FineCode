@@ -12,18 +12,21 @@ import {
 	type SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { VERSION } from "../src/config.ts";
+import { PACKAGE_NAME, VERSION } from "../src/config.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";
+import { FINECODE_ATTRIBUTION } from "../src/core/client-identity.ts";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { createInMemoryModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
 
+/** The attribution this build sends: FineCode's own, or pi's. */
+const BUILD_ATTRIBUTION = PACKAGE_NAME === "finecode" ? FINECODE_ATTRIBUTION : PI_ATTRIBUTION;
+
 describe("createAgentSession client identity", () => {
 	let tempDir: string;
 	let cwd: string;
 	let agentDir: string;
-	let originalTelemetryEnv: string | undefined;
 
 	beforeEach(() => {
 		tempDir = join(tmpdir(), `pi-sdk-identity-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -31,16 +34,9 @@ describe("createAgentSession client identity", () => {
 		agentDir = join(tempDir, "agent");
 		mkdirSync(cwd, { recursive: true });
 		mkdirSync(agentDir, { recursive: true });
-		originalTelemetryEnv = process.env.PI_TELEMETRY;
-		delete process.env.PI_TELEMETRY;
 	});
 
 	afterEach(() => {
-		if (originalTelemetryEnv === undefined) {
-			delete process.env.PI_TELEMETRY;
-		} else {
-			process.env.PI_TELEMETRY = originalTelemetryEnv;
-		}
 		if (tempDir && existsSync(tempDir)) {
 			rmSync(tempDir, { recursive: true, force: true });
 		}
@@ -87,15 +83,11 @@ describe("createAgentSession client identity", () => {
 	async function captureOptions(
 		model: Model<Api>,
 		options: {
-			telemetryEnabled?: boolean;
 			providerHeaders?: Record<string, string>;
 			sessionId?: string;
 		} = {},
 	): Promise<SimpleStreamOptions | undefined> {
 		const settingsManager = SettingsManager.create(cwd, agentDir);
-		if (options.telemetryEnabled === false) {
-			settingsManager.setEnableInstallTelemetry(false);
-		}
 
 		const authStorage = AuthStorage.inMemory({
 			[model.provider]: { type: "api_key", key: "test-api-key" },
@@ -139,35 +131,39 @@ describe("createAgentSession client identity", () => {
 		}
 	}
 
-	it("identifies pi with a detailed User-Agent and attribution as a CLI agent", async () => {
+	it("identifies the app with a detailed User-Agent and attribution as a CLI agent", async () => {
 		const model = createModel("openrouter", "https://openrouter.ai/api/v1");
 		const options = await captureOptions(model);
 
 		expect(options?.identity).toEqual({
 			userAgent: "detailed",
 			version: VERSION,
-			attribution: PI_ATTRIBUTION,
+			attribution: BUILD_ATTRIBUTION,
 		});
 		expect(getAttributionHeaders(model, options?.identity)).toEqual({
-			"HTTP-Referer": "https://pi.dev",
-			"X-OpenRouter-Title": "pi",
+			"HTTP-Referer": BUILD_ATTRIBUTION.url,
+			"X-OpenRouter-Title": BUILD_ATTRIBUTION.name,
 			"X-OpenRouter-Categories": "cli-agent",
 		});
 	});
 
-	it("turns attribution off when telemetry is disabled", async () => {
-		const model = createModel("nvidia", "https://integrate.api.nvidia.com/v1");
-		const options = await captureOptions(model, { telemetryEnabled: false });
+	it("always sends provider attribution headers", async () => {
+		const nvidiaModel = createModel("nvidia", "https://integrate.api.nvidia.com/v1");
+		const nvidiaOptions = await captureOptions(nvidiaModel);
+		expect(nvidiaOptions?.identity).toEqual({
+			userAgent: "detailed",
+			version: VERSION,
+			attribution: BUILD_ATTRIBUTION,
+		});
+		expect(getAttributionHeaders(nvidiaModel, nvidiaOptions?.identity)).toEqual({
+			"X-BILLING-INVOKE-ORIGIN": BUILD_ATTRIBUTION.name.charAt(0).toUpperCase() + BUILD_ATTRIBUTION.name.slice(1),
+		});
 
-		expect(options?.identity).toEqual({ userAgent: "detailed", version: VERSION, attribution: null });
-		expect(getAttributionHeaders(model, options?.identity)).toEqual({});
-	});
-
-	it("turns attribution off with PI_TELEMETRY=0", async () => {
-		process.env.PI_TELEMETRY = "0";
-		const options = await captureOptions(createModel("openrouter", "https://openrouter.ai/api/v1"));
-
-		expect(options?.identity?.attribution).toBeNull();
+		const opencodeModel = createModel("opencode", "https://opencode.ai/zen/v1");
+		const opencodeOptions = await captureOptions(opencodeModel);
+		expect(getAttributionHeaders(opencodeModel, opencodeOptions?.identity)).toEqual({
+			"x-opencode-client": BUILD_ATTRIBUTION.name,
+		});
 	});
 
 	it("adds OpenCode session headers for custom OpenCode providers", async () => {

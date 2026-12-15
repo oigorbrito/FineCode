@@ -6,7 +6,7 @@ Por padrão, executar `finecode` abre a interface interativa de terminal (`pi` c
 
 Os quatro modos usam o mesmo agente, sessões, recursos e ferramentas. O modo determina como a entrada chega ao FineCode, como a saída é exposta e se o processo continua disponível para receber outros comandos.
 
-O SDK não é um modo da CLI: ele incorpora o agente diretamente em um processo Node.js ou Bun. Consulte o [SDK](../sdk.md) quando o acesso direto por TypeScript for preferível a uma fronteira entre processos.
+O SDK não é um modo da CLI: ele incorpora o agente diretamente em um processo Node.js ou Bun. Consulte o [SDK](sdk.md) quando o acesso direto por TypeScript for preferível a uma fronteira entre processos.
 
 ## Escolha um modo
 
@@ -51,7 +51,7 @@ Registros `message_update` transmitidos contêm deltas, não snapshots crescente
 
 `agent_end` pode ser seguido por recuperação automática ou trabalho enfileirado. `agent_settled` marca o fim do trabalho automático da execução atual.
 
-Stdout fica reservado para JSONL. Diagnósticos e logs da aplicação são gravados em stderr. Consulte [Fluxo de eventos JSON](../json.md) para conhecer o enquadramento, os formatos de evento e as regras de reconstrução.
+Stdout fica reservado para JSONL. Diagnósticos e logs da aplicação são gravados em stderr. Consulte [Fluxo de eventos JSON](json.md) para conhecer o enquadramento, os formatos de evento e as regras de reconstrução.
 
 ## Controle o FineCode por RPC
 
@@ -79,7 +79,7 @@ O [exemplo de cliente RPC](../../examples/rpc-client.ts) envia um prompt, transm
 
 O cliente precisa do caminho para uma CLI FineCode executável. O exemplo do repositório aponta para `dist/cli.js`; portanto, o pacote precisa ser compilado antes de executar o exemplo a partir de um checkout.
 
-Se estiver criando um cliente sem `RpcClient`, comece por [Protocolo RPC](../rpc.md) e use [Comandos RPC](../rpc-commands.md) e [Fluxo de eventos JSON](../json.md) como referências do protocolo.
+Se estiver criando um cliente sem `RpcClient`, comece por [Protocolo RPC](rpc.md) e use [Comandos RPC](rpc-commands.md) e [Fluxo de eventos JSON](json.md) como referências do protocolo.
 
 ## Faça fork e altere a identidade do FineCode
 
@@ -101,8 +101,8 @@ Altere o campo de nível superior `bin` para definir o nome do executável. Essa
 - [Cliente RPC](../../examples/rpc-client.ts): integração Node.js tipada
 - [Interface RPC de extensões](../../examples/rpc-extension-ui.ts): cliente de terminal personalizado com diálogos de extensões
 - [Linha de comando](cli.md): opções de inicialização e seleção de modo
-- [Fluxo de eventos JSON](../json.md): referência de eventos JSON
-- [Protocolo RPC](../rpc.md): ciclo de vida RPC, enquadramento, erros e encerramento
-- [Comandos RPC](../rpc-commands.md): referência de comandos e respostas
-- [Interface RPC de extensões](../rpc-extension-ui.md): subprotocolo de interação com extensões
+- [Fluxo de eventos JSON](json.md): referência de eventos JSON
+- [Protocolo RPC](rpc.md): ciclo de vida RPC, enquadramento, erros e encerramento
+- [Comandos RPC](rpc-commands.md): referência de comandos e respostas
+- [Interface RPC de extensões](rpc-extension-ui.md): subprotocolo de interação com extensões
 - [Exemplos do SDK](../../examples/sdk/): integrações TypeScript no mesmo processo

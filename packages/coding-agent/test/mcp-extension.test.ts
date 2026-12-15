@@ -24,6 +24,7 @@ import {
 	updateMcpServerConfig,
 } from "../src/extensions/mcp/config.ts";
 import { MAX_SERVERS_SECTION_CHARS, renderServersSection } from "../src/extensions/mcp/index.ts";
+import { createMcpManager, type McpServer } from "../src/extensions/mcp/manager.ts";
 import {
 	createDefaultTransport,
 	McpOAuthCredentialStore,
@@ -854,5 +855,69 @@ describe("MCP servers section", () => {
 		expect(lines.at(-1)).toMatch(/^- … \d+ more servers; find their tools with searchTools\(\)$/);
 		const omitted = Number(/(\d+) more/.exec(lines.at(-1) ?? "")?.[1]);
 		expect(lines.length - 2 + omitted).toBe(200);
+	});
+});
+
+describe("MCP manager", () => {
+	it("drives server enable, disable, and exposure actions through the menu loop", async () => {
+		const server: McpServer = {
+			entry: {
+				name: "docs",
+				config: { command: "npx", args: ["docs"], exposure: "codemode", enabled: false },
+				source: "/global/mcp.json",
+				scope: "global",
+			},
+		};
+		const actions: string[] = [];
+		let changeCount = 0;
+		const { manage } = createMcpManager({
+			getServers: () => [server],
+			findServer: (name) => (name === "docs" ? server : undefined),
+			getConfigErrors: () => [],
+			getOverridden: () => [],
+			hasProjectConfig: () => true,
+			getSessionSignal: () => new AbortController().signal,
+			subscribe: () => () => {},
+			emitChange: () => {
+				changeCount++;
+			},
+			ensureDiscoveryActive: () => {
+				actions.push("ensureDiscoveryActive");
+			},
+			track: async (work) => work,
+			openUrl: () => {},
+			signIn: async () => undefined,
+			signOut: async () => true,
+			reconnect: async () => undefined,
+			setEnabled: async (_target, enabled, inProject) => {
+				actions.push(`setEnabled:${enabled}:${inProject}`);
+				server.entry = { ...server.entry, config: { ...server.entry.config, enabled } };
+				return undefined;
+			},
+			setExposure: (_target, exposure) => {
+				actions.push(`setExposure:${exposure}`);
+				server.entry = { ...server.entry, config: { ...server.entry.config, exposure } };
+				return undefined;
+			},
+		});
+
+		const choices = ["docs", "enable-project", "exposure", "direct", undefined, undefined];
+		let step = 0;
+		await manage(
+			{
+				menu: async (render) => {
+					render();
+					return choices[step++];
+				},
+				status: () => {},
+				redirectUrl: async () => undefined,
+			},
+			{} as never,
+		);
+
+		expect(actions).toContain("setEnabled:true:true");
+		expect(actions).toContain("setExposure:direct");
+		expect(actions).toContain("ensureDiscoveryActive");
+		expect(changeCount).toBeGreaterThan(0);
 	});
 });

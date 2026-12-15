@@ -34,9 +34,9 @@ An MCP transport owns framing and I/O. It delivers individual JSON-RPC messages 
 `PipeTransport` speaks MCP's stdio framing over a program that something else starts, for example on another machine. `open` starts the program, connects its stdout and stderr to the given handlers, and returns an `McpPipe` (`write`, `closeStdin`, `close` to kill, and an `exited` promise). `@earendil-works/pi-env`'s `openProcess()` returns one, without an adapter:
 
 ```typescript
-import { openProcess } from "@earendil-works/pi-env";
 import { PipeTransport } from "@earendil-works/pi-mcp";
 
+// `openProcess` is supplied by the caller, for example by a remote environment's process API.
 const transport = new PipeTransport({
 	open: (handlers) => openProcess(connection, { cwd, argv, ...handlers }),
 });

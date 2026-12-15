@@ -10,7 +10,7 @@ finecode --mode json "Review this repository"
 
 O FineCode grava primeiro um cabeçalho de sessão, seguido pelos eventos da sessão; depois encerra quando os prompts fornecidos terminam. O modo RPC emite os mesmos formatos de evento da sessão, mas não inclui o cabeçalho porque é um protocolo bidirecional de longa duração. Consulte [Modo RPC](rpc.md).
 
-Esta página é a referência oficial para eventos compartilhados pelos modos JSON e RPC. Os valores de mensagens usam os [tipos de mensagem compartilhados](../message-types.md).
+Esta página é a referência oficial para eventos compartilhados pelos modos JSON e RPC. Os valores de mensagens usam os [tipos de mensagem compartilhados](message-types.md).
 
 ## Enquadramento e entrada/saída do processo
 

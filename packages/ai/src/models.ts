@@ -17,7 +17,6 @@ import type {
 	Credential,
 	CredentialStore,
 	LoginOptions,
-	OAuthAuth,
 	ProviderAuth,
 } from "./auth/types.ts";
 import { InMemoryModelsStore, type ModelsStore, type ModelsStoreEntry } from "./models-store.ts";
@@ -290,8 +289,7 @@ export interface Models {
 	getAllModels(provider?: string): readonly AnyModel[];
 
 	/**
-	 * Refresh selected configured dynamic providers concurrently (all when `providers` is omitted),
-	 * then the model access their OAuth credentials carry (`OAuthAuth.refreshModelAccess`).
+	 * Refresh selected configured dynamic providers concurrently (all when `providers` is omitted).
 	 * Provider errors and cancellation are returned without rejecting; static, unknown, and
 	 * unconfigured providers are skipped.
 	 */
@@ -611,7 +609,6 @@ class ModelsImpl implements MutableModels {
 						generation,
 						signal,
 					);
-					await this.refreshModelAccess(provider, storedCredential, signal);
 				})();
 
 				try {
@@ -640,25 +637,6 @@ class ModelsImpl implements MutableModels {
 		}
 
 		return { aborted: callerSignal.aborted, errors: new Map(errors) };
-	}
-
-	/**
-	 * Update the model access a stored OAuth credential carries (#11006), after the catalog refresh so
-	 * a failure here never blocks it. Under the credential lock, an expired token is refreshed, which
-	 * updates the access too, and a valid token only fetches the access.
-	 */
-	private async refreshModelAccess(
-		provider: Provider,
-		stored: Credential | undefined,
-		signal: AbortSignal,
-	): Promise<void> {
-		const oauth = provider.auth.oauth;
-		if (stored?.type !== "oauth" || !oauth?.refreshModelAccess) return;
-		const refresh: OAuthAuth["refresh"] = (current, refreshSignal) =>
-			Date.now() >= current.expires
-				? oauth.refresh(current, refreshSignal)
-				: oauth.refreshModelAccess!(current, refreshSignal);
-		await refreshStoredOAuthCredential(this.credentials, provider.id, { ...oauth, refresh }, () => true, signal);
 	}
 
 	/** The credential for the network refresh phase, or undefined when the provider is not configured. */
@@ -1322,8 +1300,12 @@ export function calculateCost(model: AnyModel, usage: Usage): Usage["cost"] {
 	// Anthropic charges 2x base input for 1h cache writes.
 	const longWrite = usage.cacheWrite1h ?? 0;
 	const shortWrite = usage.cacheWrite - longWrite;
+	// Image models price image tokens at `imageOutput` and the rest of output at `output`. Without the
+	// provider's split, all output counts as image tokens: the image price never undercharges.
+	const imageRate = model.cost.imageOutput;
+	const imageTokens = imageRate === undefined ? 0 : Math.min(usage.output, usage.imageOutput ?? usage.output);
 	usage.cost.input = (rates.input / 1000000) * usage.input;
-	usage.cost.output = (rates.output / 1000000) * usage.output;
+	usage.cost.output = (rates.output * (usage.output - imageTokens) + (imageRate ?? 0) * imageTokens) / 1000000;
 	usage.cost.cacheRead = (rates.cacheRead / 1000000) * usage.cacheRead;
 	usage.cost.cacheWrite = (rates.cacheWrite * shortWrite + rates.input * 2 * longWrite) / 1000000;
 	usage.cost.total = usage.cost.input + usage.cost.output + usage.cost.cacheRead + usage.cost.cacheWrite;

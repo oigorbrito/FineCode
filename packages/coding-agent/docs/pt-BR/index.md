@@ -16,7 +16,7 @@ Se o FineCode já estiver instalado, escolha o que deseja fazer:
 - [Escolher um modelo](models.md) ou conectar uma assinatura, chave de API, modelo local ou endpoint compatível.
 - [Continuar ou ramificar uma sessão](sessions.md) para retomar o trabalho ou explorar outra abordagem sem perder o histórico.
 - [Configurar o FineCode](configuration.md) com suas preferências, pastas de trabalho, instruções e recursos reutilizáveis.
-- [Entender como o FineCode funciona](../how-pi-works.md), incluindo ferramentas, contexto, sessões e o ciclo do agente.
+- [Entender como o FineCode funciona](how-pi-works.md), incluindo ferramentas, contexto, sessões e o ciclo do agente.
 
 ## Personalize o FineCode
 
@@ -26,13 +26,13 @@ Use o [seletor de personalização do Guia rápido](quickstart.md#choose-how-to-
 ## Automatize ou incorpore o FineCode
 
 - Use o [modo print](cli.md#invocation-and-output) para tarefas pontuais e em scripts.
-- Use o [modo de fluxo de eventos JSON](../json.md) para consumir eventos estruturados de uma execução.
-- Use o [modo RPC](../rpc.md) para controlar um processo separado do FineCode.
-- Use o [SDK de TypeScript](../sdk.md) para executar o FineCode dentro de um aplicativo.
+- Use o [modo de fluxo de eventos JSON](json.md) para consumir eventos estruturados de uma execução.
+- Use o [modo RPC](rpc.md) para controlar um processo separado do FineCode.
+- Use o [SDK de TypeScript](sdk.md) para executar o FineCode dentro de um aplicativo.
 
 ## Consulte referências e informações de configuração
 
-Consulte as páginas de referência para buscar [opções da CLI](cli.md), [configurações](settings.md), [provedores](providers.md), [atalhos de teclado](keybindings.md) e [variáveis de ambiente](../environment-variables.md).
+Consulte as páginas de referência para buscar [opções da CLI](cli.md), [configurações](settings.md), [provedores](providers.md), [atalhos de teclado](keybindings.md) e [variáveis de ambiente](environment-variables.md).
 
 Para ajuda específica de cada plataforma, consulte [Configuração do terminal](terminal-setup.md), [Windows](windows.md), [tmux](tmux.md), [Termux no Android](termux.md) ou [Conteinerização](containerization.md).
 
