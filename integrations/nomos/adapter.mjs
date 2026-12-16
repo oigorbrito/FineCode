@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { mkdirSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 
@@ -82,7 +82,7 @@ export function isolatedEnv(stateDir, cwd) {
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const base = realpathSync(stateDir), root = realpathSync(cwd);
   const rel = relative(root, base);
-  if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))) throw Error("State must be outside workspace");
+  if (rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))) throw Error("State must be outside workspace");
   const key = createHash("sha256").update(root).digest("hex");
   const home = join(base, key);
   mkdirSync(home, { recursive: true, mode: 0o700 });

@@ -21,6 +21,12 @@ export function governedExtension(binary: string, stateDir: string) {
 export default function (pi: ExtensionAPI) {
 	const binary = process.env.PI_NOMOS_BIN;
 	const stateDir = process.env.PI_NOMOS_STATE_DIR;
-	if (!binary || !stateDir) throw new Error("PI_NOMOS_BIN and PI_NOMOS_STATE_DIR are required; do not start an ungoverned session.");
+	if (!binary || !stateDir) {
+		const reason = "Nomos configuration missing: PI_NOMOS_BIN and PI_NOMOS_STATE_DIR are required.";
+		pi.on("session_start", (_event, ctx) => ctx.ui.notify(reason, "error"));
+		pi.on("tool_call", () => ({ block: true, reason }));
+		pi.on("user_bash", () => ({ result: { output: reason, exitCode: 1, cancelled: false, truncated: false } }));
+		return;
+	}
 	governedExtension(binary, stateDir)(pi);
 }

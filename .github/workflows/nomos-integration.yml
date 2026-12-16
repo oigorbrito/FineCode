@@ -39,8 +39,26 @@ jobs:
           binary="$(find "$RUNNER_TEMP/nomos-release" -type f -name nomos -print -quit)"
           test -n "$binary" && test -x "$binary"
           echo "PI_NOMOS_BIN=$binary" >> "$GITHUB_ENV"
+      - name: Isolate temporary Nomos state
+        run: |
+          echo "NOMOS_HOME=$RUNNER_TEMP/nomos-state" >> "$GITHUB_ENV"
+          echo "NOMOS_DB=$RUNNER_TEMP/nomos-state/global.db" >> "$GITHUB_ENV"
+          echo "NOMOS_MNEME_DB=$RUNNER_TEMP/nomos-state/mneme.db" >> "$GITHUB_ENV"
       - name: Real Nomos binary contract
         run: node integrations/nomos/smoke-real.mjs
+      - name: Real Git, lifecycle, scoped memory and worktree contracts
+        run: node --test integrations/nomos/real-gates.test.mjs
+      - name: Non-root, offline sandbox contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
+          docker pull "$image"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --user 1000:1000 --tmpfs /tmp:rw,exec,mode=1777 \
+            --mount "type=bind,src=$PI_NOMOS_BIN,dst=/usr/local/bin/nomos,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/integrations/nomos,dst=/integration,readonly" \
+            -e HOME=/tmp -e NOMOS_HOME=/tmp/nomos -e PI_NOMOS_BIN=/usr/local/bin/nomos \
+            "$image" node /integration/sandbox-smoke.mjs
       - name: Install locked FineCode dependencies
         run: npm ci --ignore-scripts
       - name: Build FineCode
@@ -48,4 +66,4 @@ jobs:
           npm run hydrate:model-data
           npm run build:offline
       - name: Real FineCode runtime and Nomos with faux model
-        run: cd packages/coding-agent && ../../node_modules/.bin/vitest run --reporter=verbose test/suite/nomos-integration.test.ts
+        run: cd packages/coding-agent && ../../node_modules/.bin/vitest run --reporter=verbose test/suite/nomos-integration.test.ts test/suite/nomos-governance.test.ts
