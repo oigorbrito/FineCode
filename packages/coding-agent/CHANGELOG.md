@@ -17,6 +17,7 @@
 - Detect WSL without the WSL environment variables.
 - Keep `$` in exported HTML.
 - Exported session headers count all usage.
+- Fixed `Ctrl+G` in fullscreen mode leaving only the first line of the conversation visible while the external editor is open. It now clears terminal scrollback and prints the full transcript
 
 ## [0.0.1] - 2026-11-24
 
