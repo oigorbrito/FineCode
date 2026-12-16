@@ -1,0 +1,72 @@
+name: opencode-candidate
+on:
+  push:
+    paths:
+      - 'integrations/nomos/opencode-*'
+      - '.github/workflows/opencode-candidate.yml'
+  pull_request:
+    paths:
+      - 'integrations/nomos/opencode-*'
+      - '.github/workflows/opencode-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch pinned Arena releases
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/oc" "$RUNNER_TEMP/nm"
+          curl -fsSL --retry 2 https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64-baseline.tar.gz -o "$RUNNER_TEMP/oc.tgz"
+          echo "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7  $RUNNER_TEMP/oc.tgz" | sha256sum -c -
+          curl -fsSL --retry 2 https://github.com/mgantlett/nomos/releases/download/v4.39.1/nomos_Linux_x86_64.tar.gz -o "$RUNNER_TEMP/nm.tgz"
+          echo "11ec533eda397f8e94c931ac87c8a02fa26031ed3550711910bf51a8e7466249  $RUNNER_TEMP/nm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oc.tgz" -C "$RUNNER_TEMP/oc"
+          tar -xzf "$RUNNER_TEMP/nm.tgz" -C "$RUNNER_TEMP/nm"
+          echo "OC_BIN=$(find "$RUNNER_TEMP/oc" -type f -name opencode -print -quit)" >> "$GITHUB_ENV"
+          echo "NM_BIN=$(find "$RUNNER_TEMP/nm" -type f -name nomos -print -quit)" >> "$GITHUB_ENV"
+      - name: Real headless baseline and upstream Nomos plugin, scripted local provider
+        run: |
+          set -euo pipefail
+          image=node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
+          docker pull "$image"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --pids-limit 256 --memory 2g --tmpfs /tmp:rw,exec,mode=1777 \
+            --mount "type=bind,src=$OC_BIN,dst=/usr/local/bin/opencode,readonly" \
+            --mount "type=bind,src=$NM_BIN,dst=/opt/nomos/nomos,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/integrations/nomos/opencode-headless.mjs,dst=/test.mjs,readonly" \
+            "$image" node /test.mjs
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.19.0'
+      - name: Resolve exact SDK version in disposable directory (not FineCode dependencies)
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/oc-sdk"
+          cp integrations/nomos/opencode-sdk-smoke.mjs "$RUNNER_TEMP/oc-sdk/test.mjs"
+          cd "$RUNNER_TEMP/oc-sdk"
+          printf '{"name":"oc-sdk-probe","private":true,"type":"module"}\n' > package.json
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @opencode/sdk@2.4.3
+          npm ls @opencode/sdk
+          du -sh node_modules
+          sha256sum package-lock.json
+      - name: SDK in-process host and plugin admission without model or external network
+        run: |
+          set -euo pipefail
+          image=node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
+          docker pull "$image"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --pids-limit 256 --memory 2g --tmpfs /tmp:rw,exec,mode=1777 \
+            --mount "type=bind,src=$RUNNER_TEMP/oc-sdk,dst=/sdk,readonly" -e HOME=/tmp -e XDG_CACHE_HOME=/tmp/cache -e XDG_CONFIG_HOME=/tmp/config -e XDG_DATA_HOME=/tmp/data -e XDG_STATE_HOME=/tmp/state -e OPENCODE_DISABLE_MODELS_FETCH=true -e OPENCODE_DISABLE_FILEWATCHER=true \
+            "$image" node /sdk/test.mjs
