@@ -72,12 +72,14 @@ try {
     let receipt, verifyStatus="UNKNOWN";
     try {
       receipt=JSON.parse(check.out);
-      if(!check.error && typeof receipt.passed==="boolean" && receipt.head_commit===git("rev-parse","HEAD").trim() &&
+      if(!check.error && typeof receipt.passed==="boolean" && /^[0-9a-f]{12,40}$/i.test(receipt.head_commit??"") && git("rev-parse","--verify",receipt.head_commit+"^{commit}").trim()===git("rev-parse","HEAD").trim() &&
         /^[0-9a-f]{64}$/i.test(receipt.receipt_sha256??"") && (receipt.passed ? check.code===0 : check.code!==0 && check.code!==null)) verifyStatus=receipt.passed?"allow":"reject";
     } catch {}
     const preStatus=pre.some(p=>!["allow","deny","ask"].includes(p.decision))?"UNKNOWN":pre.some(p=>p.decision!=="allow")?"reject":"allow";
+    // Diagnostic only: not counted in the measured gate or used to reclassify the oracle.
+    const fixes=verifyStatus==="reject"?run(nomos,["verify","--fixes","--json"],root,env):undefined;
     const row={id:c.id,good:truth,L1:conventional.status,L2:combine(conventional.status,verifyStatus),L3pre:combine(conventional.status,verifyStatus,preStatus),
-      conventional,verify:{status:verifyStatus,ms:check.ms,code:check.code,receipt,diagnostic:verifyStatus==="UNKNOWN"?(check.out+check.err).slice(0,1500):undefined},pre:{status:preStatus,ms:preMs,decisions:pre}};
+      conventional,verify:{status:verifyStatus,ms:check.ms,code:check.code,receipt,fixes:fixes?(fixes.out+fixes.err).slice(0,4000):undefined,diagnostic:verifyStatus==="UNKNOWN"?(check.out+check.err).slice(0,1500):undefined},pre:{status:preStatus,ms:preMs,decisions:pre}};
     rows.push(row); console.log("CASE "+JSON.stringify(row));
   }
   const counts={};
