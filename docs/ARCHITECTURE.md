@@ -40,3 +40,5 @@ Registre decisões materiais de arquitetura no controle de versão, aqui ou em a
 ## Integração experimental FineCode + Nomos
 
 Na branch de desenvolvimento, a integração opt-in em [integrations/nomos](../integrations/nomos/README.md) conecta os eventos de ferramentas do FineCode a um processo Nomos externo via JSON/stdin. O núcleo do Pi não é modificado. O executável é configurado por caminho absoluto; permissões do sistema operacional, integridade do binário, concorrência e configuração da plataforma permanecem limites de confiança distintos. A integração não constitui sandbox ou alegação de maturidade. A execução e verificação dos controles dependem das evidências de CI descritas no documento de integração.
+
+A sessão experimental Nomos encaminha orientação ao prompt do modelo e feedback pós-ferramenta ao resultado da ferramenta. São informações consultivas, não autorização ou isolamento. A [investigação Arena](../integrations/nomos/arena-evidence.md) distingue paridade local e reprodução externa.

@@ -27,6 +27,8 @@ jobs:
           node-version: '22.19.0'
       - name: Unit tests (no models)
         run: node --test integrations/nomos/adapter.test.mjs
+      - name: Recalculate public Arena outcome evidence (no models)
+        run: node integrations/nomos/arena-analysis.mjs
       - name: Fetch immutable Nomos release artifact
         shell: bash
         run: |

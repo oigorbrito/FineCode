@@ -95,3 +95,18 @@ test("single-flight releases only matching finalization", async () => {
   h.tool_execution_end({toolCallId:"a"});
   assert.equal(await h.tool_call({...read, toolCallId:"d"}, ctx), undefined);
 });
+
+test("generic Nomos post advisory reaches model-visible tool result", async () => {
+  const h=handlers(async () => ({injectSteps:[{systemMessage:{systemMessage:"budget checkpoint"}},{systemMessage:{systemMessage:"verify now"}}]}));
+  const result=await h.tool_result(read,ctx);
+  assert.match(result.content[1].text,/budget checkpoint\nverify now/);
+  assert.throws(()=>advisory({injectSteps:[{systemMessage:{systemMessage:42}}]}));
+});
+test("session orientation appends to model prompt and resets across sessions", async () => {
+  const h={};let orientation="orientation marker";
+  createAdapter({binary:"/nomos",lifecycle:true,call:async()=>orientation?{injectSteps:[{systemMessage:{systemMessage:orientation}}]}:{}})({on:(k,f)=>h[k]=f});
+  await h.session_start({},ctx);
+  assert.equal(h.before_agent_start({systemPrompt:"existing"}).systemPrompt,"existing\n\n[Nomos session advisory; not authorization]\norientation marker");
+  orientation="";await h.session_start({},ctx);
+  assert.equal(h.before_agent_start({systemPrompt:"existing"}),undefined);
+});

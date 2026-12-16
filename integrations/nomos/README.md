@@ -34,3 +34,7 @@ All additional tests must actually run and pass; see workflow evidence. No rules
 ## Decision pilot
 
 See [pre-registered protocol](benchmark-protocol.md). Run `node integrations/nomos/benchmark.mjs` after locked dependencies are installed, with the verified Nomos binary. The comparison is limited to synthetic patch detection and local tool latency, not real-agent quality, token cost, repair behavior or production security. No optional feature gate is silently marked PASS.
+
+## Arena transfer investigation
+
+See [evidence and remaining gates](arena-evidence.md). The synthetic decision pilot and real-agent Arena results measure different properties. Run `node integrations/nomos/arena-analysis.mjs` for offline scoring of public trial metadata. The adapter now forwards session orientation to the model prompt and generic post-tool advisories to tool results; this is not a reproduction of the Arena adapter, its settings, or model performance.

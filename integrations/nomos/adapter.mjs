@@ -103,6 +103,9 @@ export function advisory(out) {
   if (!record(out)) throw Error("Invalid post-tool response");
   if (!Object.keys(out).length) return "";
   if (typeof out.hookSpecificOutput?.additionalContext === "string") return out.hookSpecificOutput.additionalContext;
+  if (Array.isArray(out.injectSteps) && out.injectSteps.every((x) => typeof x.systemMessage?.systemMessage === "string")) {
+    return out.injectSteps.map((x) => x.systemMessage.systemMessage).join("\n");
+  }
   throw Error("Unknown advisory response");
 }
 
@@ -125,17 +128,22 @@ export function stopDecision(out) {
 
 export function createAdapter({ binary, call = invoke, lifecycle = false, stateDir, memory = false, singleFlight = false } = {}) {
   return (pi) => {
-    let sessionId = randomUUID(), fault = false, active, retry = false;
+    let sessionId = randomUUID(), fault = false, active, retry = false, orientation = "";
     const options = (ctx) => ({ signal: ctx.signal, ...(stateDir ? { env: isolatedEnv(stateDir, ctx.cwd) } : {}) });
     const base = (ctx, event) => ({ hook_event_name: event, session_id: sessionId, cwd: ctx.cwd });
     const publish = (ctx, text, level = "warning") => ctx.ui?.notify(text, level);
     pi.on("session_start", async (_event, ctx) => {
-      sessionId = randomUUID(); fault = false; active = undefined; retry = false;
+      sessionId = randomUUID(); fault = false; active = undefined; retry = false; orientation = "";
       if (!lifecycle) return;
       try {
         const message = lifecycleMessage(await call(binary, "session-start", base(ctx, "SessionStart"), ctx.cwd, options(ctx)));
+        orientation = message;
         if (message) publish(ctx, "Nomos orientation: " + message, "info");
       } catch { fault = true; publish(ctx, "Nomos session-start failed; tools blocked.", "error"); }
+    });
+    // Deliver session orientation to the model, not only to the UI. Preserve the existing prompt.
+    if (lifecycle) pi.on("before_agent_start", (event) => {
+      if (orientation) return { systemPrompt: event.systemPrompt + "\n\n[Nomos session advisory; not authorization]\n" + orientation };
     });
     pi.on("tool_call", async (event, ctx) => {
       if (fault) return { block: true, reason: "Nomos fault; inspect workspace and restart session" };
