@@ -50,7 +50,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.19.0'
+          node-version: '24.13.0'
       - name: Resolve exact SDK version in disposable directory (not FineCode dependencies)
         run: |
           set -euo pipefail
@@ -69,4 +69,5 @@ jobs:
           docker pull "$image"
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --pids-limit 256 --memory 2g --tmpfs /tmp:rw,exec,mode=1777 \
             --mount "type=bind,src=$RUNNER_TEMP/oc-sdk,dst=/sdk,readonly" -e HOME=/tmp -e XDG_CACHE_HOME=/tmp/cache -e XDG_CONFIG_HOME=/tmp/config -e XDG_DATA_HOME=/tmp/data -e XDG_STATE_HOME=/tmp/state -e OPENCODE_DISABLE_MODELS_FETCH=true -e OPENCODE_DISABLE_FILEWATCHER=true \
-            "$image" node /sdk/test.mjs
+            --mount "type=bind,src=$(command -v node),dst=/usr/local/bin/node24,readonly" \
+            "$image" /usr/local/bin/node24 /sdk/test.mjs
