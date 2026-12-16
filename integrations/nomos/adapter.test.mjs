@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAdapter, payload, decision, advisory, invoke } from "./adapter.mjs";
+import { createAdapter, payload, decision, advisory, invoke, lifecycleMessage, stopDecision, isolatedEnv, validRecall } from "./adapter.mjs";
 const cwd = "/tmp", ctx = { cwd };
 const read = { toolName: "read", input: { path: "a.txt" }, content: [{ type: "text", text: "a" }] };
 const edit = { toolName: "edit", input: { path: "a.txt", edits: [{ oldText: "a", newText: "b" }] } };
@@ -47,3 +47,51 @@ test("aborted", async () => {
   await assert.rejects(invoke("/bin/echo", "pre-tool", {}, cwd, { signal: ac.signal }));
 });
 test("oversized payload", async () => assert.rejects(invoke("/bin/echo", "pre-tool", { data: "1234" }, cwd, { maxBytes: 1 })));
+
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+test("session orientation generic and Claude shapes", () => {
+  assert.equal(lifecycleMessage({ injectSteps: [{ systemMessage: { systemMessage: "hello" } }] }), "hello");
+  assert.equal(lifecycleMessage({ hookSpecificOutput: { additionalContext: "hello" } }), "hello");
+});
+test("stop response shapes", () => {
+  assert.equal(stopDecision({}), "");
+  assert.equal(stopDecision({ decision: "block", reason: "run tests" }), "run tests");
+  assert.throws(() => stopDecision({ decision: "allow" }));
+});
+test("isolated memory differs by workspace", () => {
+  const root = mkdtempSync(join(tmpdir(), "nomos-isolation-"));
+  try {
+    const a = join(root, "a"), b = join(root, "b"), state = join(root, "state");
+    mkdirSync(a); mkdirSync(b);
+    assert.notEqual(isolatedEnv(state, a).NOMOS_MNEME_DB, isolatedEnv(state, b).NOMOS_MNEME_DB);
+    assert.throws(() => isolatedEnv(join(a, "data"), a));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("recall rejects cross-project and arbitrary MCP arguments", () => {
+  assert.equal(validRecall({ query: "a", limit: 1 }), true);
+  assert.equal(validRecall({ query: "a", dir: "/" }), false);
+  assert.equal(validRecall({ query: "a", limit: 100 }), false);
+});
+test("bounded stop continuation and user shell denial", async () => {
+  const h = {};
+  createAdapter({ binary: "/nomos", lifecycle: true, call: async (_b, sub) => sub === "stop" ? {decision:"block", reason:"verify"} : {} })({ on: (k, f) => h[k] = f });
+  await h.session_start({}, ctx);
+  const first = await h.agent_before_settle({ entries: [], context: { canContinue: true } }, ctx);
+  assert.equal(first.continue, true);
+  assert.match(first.entries[0].content, /NOT VERIFIED/);
+  const next = await h.agent_before_settle({ entries: [], context: { canContinue: true } }, ctx);
+  assert.equal(next.continue, false);
+  assert.equal(h.user_bash().result.exitCode, 1);
+});
+test("single-flight releases only matching finalization", async () => {
+  const h = {};
+  createAdapter({ binary: "/nomos", singleFlight: true, call: async () => ({decision:"allow"}) })({ on: (k, f) => h[k] = f });
+  assert.equal(await h.tool_call({...read, toolCallId:"a"}, ctx), undefined);
+  assert.equal((await h.tool_call({...read, toolCallId:"b"}, ctx)).block, true);
+  h.tool_execution_end({toolCallId:"b"});
+  assert.equal((await h.tool_call({...read, toolCallId:"c"}, ctx)).block, true);
+  h.tool_execution_end({toolCallId:"a"});
+  assert.equal(await h.tool_call({...read, toolCallId:"d"}, ctx), undefined);
+});
