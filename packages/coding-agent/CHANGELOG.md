@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `ToolDefinition.directCallError(name, loadout)`: while the tool is active, it gives the error text of the model's direct call of a tool the turn does not have, instead of `Tool <name> not found`
+
 ### Breaking Changes
 
 - Removed install telemetry: the `enableInstallTelemetry` setting and the `PI_TELEMETRY` variable are gone. Provider attribution (FineCode headers) is now always sent; there is no setting to disable it.
@@ -18,6 +22,7 @@
 - Keep `$` in exported HTML.
 - Exported session headers count all usage.
 - Fixed `Ctrl+G` in fullscreen mode leaving only the first line of the conversation visible while the external editor is open. It now clears terminal scrollback and prints the full transcript
+- While `codemode` is active, the model's direct call of a tool only scripts reach (an MCP tool behind code mode, a `codemode` or `deferred` tool not loaded) fails with "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" instead of "Tool X not found"
 
 ## [0.0.1] - 2026-11-24
 
