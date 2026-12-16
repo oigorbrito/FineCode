@@ -1,0 +1,51 @@
+name: nomos-integration
+on:
+  push:
+    paths:
+      - 'integrations/nomos/**'
+      - 'packages/coding-agent/test/suite/nomos-integration.test.ts'
+      - '.github/workflows/nomos-integration.yml'
+  pull_request:
+    paths:
+      - 'integrations/nomos/**'
+      - 'packages/**'
+      - 'package-lock.json'
+      - '.github/workflows/nomos-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-contract-and-real-nomos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.19.0'
+      - name: Unit tests (no models)
+        run: node --test integrations/nomos/adapter.test.mjs
+      - name: Fetch immutable Nomos release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/nomos.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 -o "$archive" https://github.com/mgantlett/nomos/releases/download/v4.49.1/nomos_Linux_x86_64.tar.gz
+          echo "8836f930a57db60cdd15f725a4d3d13418862870f94d3dc7c031633eef2cbba6  $archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/nomos-release"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/nomos-release"
+          binary="$(find "$RUNNER_TEMP/nomos-release" -type f -name nomos -print -quit)"
+          test -n "$binary" && test -x "$binary"
+          echo "PI_NOMOS_BIN=$binary" >> "$GITHUB_ENV"
+      - name: Real Nomos binary contract
+        run: node integrations/nomos/smoke-real.mjs
+      - name: Install locked FineCode dependencies
+        run: npm ci --ignore-scripts
+      - name: Build FineCode
+        run: |
+          npm run hydrate:model-data
+          npm run build:offline
+      - name: Real FineCode runtime and Nomos with faux model
+        run: cd packages/coding-agent && ../../node_modules/.bin/vitest run --reporter=verbose test/suite/nomos-integration.test.ts
