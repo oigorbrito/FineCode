@@ -7,7 +7,7 @@ import {tmpdir} from "node:os";
 const oc="/usr/local/bin/opencode", nomos="/opt/nomos/nomos";
 const root=mkdtempSync(join(tmpdir(),"oc-contract-"));
 const results=[];
-const cleanEnv={PATH:"/usr/local/bin:/usr/bin:/bin",LANG:"C.UTF-8",OPENCODE_DISABLE_MODELS_FETCH:"true",OPENCODE_DISABLE_FILEWATCHER:"true",OPENCODE_DISABLE_AUTOUPDATE:"true",OPENCODE_DISABLE_LSP_DOWNLOAD:"true",OPENCODE_TEST_HOME:root};
+const cleanEnv={HOME:root,XDG_CACHE_HOME:join(root,"cache"),XDG_CONFIG_HOME:join(root,"config"),XDG_DATA_HOME:join(root,"data"),XDG_STATE_HOME:join(root,"state"),OPENCODE_CONFIG_DIR:join(root,"config"),OPENCODE_DB:join(root,"bootstrap.db"),NOMOS_HOME:join(root,"nomos"),PATH:"/usr/local/bin:/usr/bin:/bin",LANG:"C.UTF-8",OPENCODE_DISABLE_MODELS_FETCH:"true",OPENCODE_DISABLE_FILEWATCHER:"true",OPENCODE_DISABLE_AUTOUPDATE:"true",OPENCODE_DISABLE_LSP_DOWNLOAD:"true",OPENCODE_TEST_HOME:root};
 function checked(cmd,args,cwd,env){
  const r=spawnSync(cmd,args,{cwd,env,encoding:"utf8",timeout:30000,maxBuffer:2**20});
  assert.equal(r.status,0,JSON.stringify({cmd,args,out:r.stdout,err:r.stderr,error:r.error?.message}));return r.stdout;
