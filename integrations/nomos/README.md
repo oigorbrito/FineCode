@@ -30,3 +30,7 @@ Sources: https://github.com/mgantlett/nomos/tree/v4.49.1 ; FineCode packages/cod
 - G8: no paid inference permitted. Scripted test results are functional evidence, not quality or cost improvement. A paired A/B/C/D experiment needs held-out tasks, same models/seeds/budgets, independent oracle and all costs; do not claim superiority.
 
 All additional tests must actually run and pass; see workflow evidence. No ruleset or main change is made by this branch.
+
+## Decision pilot
+
+See [pre-registered protocol](benchmark-protocol.md). Run `node integrations/nomos/benchmark.mjs` after locked dependencies are installed, with the verified Nomos binary. The comparison is limited to synthetic patch detection and local tool latency, not real-agent quality, token cost, repair behavior or production security. No optional feature gate is silently marked PASS.

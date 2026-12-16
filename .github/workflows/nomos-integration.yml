@@ -61,6 +61,8 @@ jobs:
             "$image" node /integration/sandbox-smoke.mjs
       - name: Install locked FineCode dependencies
         run: npm ci --ignore-scripts
+      - name: Decision pilot L1 vs L2 vs L3-pre (no models)
+        run: node integrations/nomos/benchmark.mjs
       - name: Build FineCode
         run: |
           npm run hydrate:model-data
