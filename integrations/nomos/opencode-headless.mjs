@@ -60,6 +60,8 @@ try {
     // A script, not a model: verify native read tool exposure and exercise its execution.
     assert.ok(calls.length<=5,"script did not see successful read");
     const tool=request.tools?.find(t=>t.function?.name==="read");
+    // OpenCode also makes an auxiliary title-generation request without tools.
+    if(!request.tools?.length){completion(res,{content:"Fixture session"},"stop");return;}
     assert.ok(tool,"read tool not exposed");
     completion(res,{tool_calls:[{index:0,id:"call_fixture_"+calls.length,type:"function",function:{name:"read",arguments:JSON.stringify({path:join(cwd,"fixture.txt")})}}]},"tool_calls");
    }catch(e){error=e;res.statusCode=400;res.end(JSON.stringify({error:{message:String(e)}}))}
