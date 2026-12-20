@@ -66,7 +66,7 @@ Triagem dos 1750 commits sem merge desse intervalo. Os commits de `apps/p4`, `ap
 
 ### Pendências abertas
 
-- **Engines do Node:** `package.json` raiz declara `node >=22.19.0`. O commit `868dd4209d` afirma que o Node 26 até 26.15.0 tem o CVE-2026-143945. Decisão de produto: subir o mínimo ou documentar. Não alterado.
+- **Engines do Node (fechada):** `engines.node` passou a `>=22.19.0 <25 || >=26.15.1` em 12 manifests, com o `package-lock.json` e o `install-lock` regenerados. Fontes oficiais, consultadas em 2026-12-20: `nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability` (CVE-2026-143945: Node 26 até 26.15.0 afetado, corrigido em 26.15.1; Node 22 e 24 não afetados) e o calendário `nodejs/Release/schedule.json` (Node 25 fora de suporte desde 2026-06-01). O CVE é verificado pela fonte oficial, mas não testado localmente.
 - **Testes E2E de provedores reais** (`stream.test.ts`, `image-tool-result.test.ts`): falham igual na base. Dependem de chaves e de rede. Não é verificável localmente sem credenciais.
 - **Erros preexistentes:** `tsc --noEmit` (55 erros) e `biome` (1 erro em `coding-agent/.../loader.ts`) já falham na base `e43fa21c10`, com a mesma contagem neste branch. A suíte completa do `coding-agent` tem 52 falhas em 15 arquivos, as mesmas na base e no branch (3335 passam no branch, 3332 na base). Não foram causadas pelos ports, mas o gate de suíte completa está vermelho desde antes desta sincronização.
 

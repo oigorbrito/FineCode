@@ -167,7 +167,7 @@
 		"directory": "packages/chord"
 	},
 	"engines": {
-		"node": ">=22.19.0"
+		"node": ">=22.19.0 <25 || >=26.15.1"
 	},
 	"dependencies": {
 		"@earendil-works/pi-schema": "1.6.0",
