@@ -4,7 +4,7 @@
 
 ## Finalidade
 
-Monorepo do FineCode, um agente de codificação em linha de comando. Ele é um fork sincronizado seletivamente com o upstream `earendil-works/pi`: as correções são portadas commit a commit, não por merge (o histórico não tem ancestral comum com o upstream).
+Monorepo do FineCode, um agente de codificação em linha de comando. Ele é um repositório derivado do upstream `earendil-works/pi`, sincronizado seletivamente (não é um fork do GitHub): as correções são portadas commit a commit, não por merge (o histórico não tem ancestral comum com o upstream).
 
 ## Limite do sistema
 
