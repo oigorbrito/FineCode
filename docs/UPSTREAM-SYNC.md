@@ -1,6 +1,6 @@
 # Sincronização com o upstream
 
-O FineCode é um fork de `earendil-works/pi` sincronizado por seleção. Não há merge: o histórico não tem ancestral comum com o upstream (`git merge-base` vazio). Cada correção é portada como commit próprio, com `git cherry-pick -x` ou port manual, e a mensagem mantém a referência ao hash upstream.
+O FineCode é um repositório derivado de `earendil-works/pi`, criado a partir de uma cópia do código. Não é um fork do GitHub: o histórico começa no commit `cecf7b7234` e não tem ancestral comum com o upstream (`git merge-base` vazio). Por isso a sincronização é por seleção, sem merge. Cada correção é portada como commit próprio, com `git cherry-pick -x` ou port manual, e a mensagem mantém a referência ao hash upstream.
 
 Este documento registra o que foi portado e o que foi deliberadamente deixado de fora. Ele é o rastro de decisão; o `upstream-import-manifest.json` é gerado pelo workflow de import e não deve ser editado à mão.
 
@@ -37,6 +37,38 @@ Intervalo: `2d39829e4..602763087` (`upstream/main`, até `602763087`).
 - Intro do Radius (`coding-agent`), contra a identidade FineCode: `cc2a1db91`, `574ed1e87`.
 
 Reverter a decisão só se o FineCode passar a incluir algum desses apps ou se o `durable` precisar de um desses commits de `chord`. Nesse caso, atualizar esta tabela.
+
+## Sincronização: `eff58c21f..d182494cb8` (branch `sync/upstream-on-refactor`)
+
+Triagem dos 1750 commits sem merge desse intervalo. Os commits de `apps/p4`, `apps/p4-mac`, `apps/p2` e dos workflows `pi-roam*` ficam fora, porque os apps não existem aqui. O que sobra foi classificado abaixo.
+
+### Portados
+
+| Commit local | Upstream | Descrição |
+|---|---|---|
+| `4f4e536d63` | `6744d7d57f` | test(ai): caso BYOK do Cloudflare AI Gateway usa modelo do catálogo, não `claude-sonnet-4-5` |
+| `24577fb6ed` | `55477557bc` | ai: remover correções de catálogo para modelos que o upstream não lista mais. Os dados gerados deste fork divergem; ver caveat acima |
+| `8c7067dd36` | `ebc716c24d` | coding-agent: teste do auth-storage isolado; truncamento do bash checa linha 4001. O marcador de isolamento é inerte, porque o fork não usa `vitest.isolated` |
+| `bde165afbb` | `18a1212c1d` | codemode: saída limpa do Bun nos testes de worker |
+| `28519e5225` | `68caa28ecf` | coding-agent: `Ctrl+G` em fullscreen mostra a transcrição completa. Entrada de CHANGELOG em `[Unreleased]`, não na seção 1.10.0 (que o fork não tem) |
+| `7f187b229e` | `e8cc12fd14` (parcial) | deps: minimatch 11.0.13, ws 8.23.2, `@cloudflare/vitest-plugin` 1.11.3 e `allowScripts` na raiz. Sem `apps/p2`, `apps/p4` e sem o bump do miniflare (o chord do fork não depende dele). Lock regenerado: remove `wrangler`, como o upstream |
+| `087000f0fb` | `4286007799` | ai, coding-agent: testes com `z-ai/glm-4.6v` no lugar de `glm-4.5v`, e retry de porta no teste de MCP OAuth. Só testes |
+| `c3875bf7c8` | `c97567e53d` (parcial) | agent, coding-agent: mensagem para tool só de script no codemode (`directCallError`, `missingToolError`). `reachesTools` mantém `getScriptReach` do fork |
+
+### Não portados
+
+- `6def70462c` (`npm run check` cobre p4; TypeScript 7.1.1-rc): fora de escopo.
+- `b5e9aa67f9` (modelo Clef 2 no Workers AI): feature de catálogo; conflita em `catalog/define.ts`.
+- `9f0e964165` e `c807bc50a0` (isolamento de testes): dependem de `scripts/test-suite.sh` e de `vitest.config.ts` removidos neste fork.
+- `868dd4209d` e `1b06f48a58` (Node 26.15.1 e CVE-2026-143945): o CI deste fork é `verify.yml`, sem pin de Node. Os arquivos que esses commits alteram são de `p4`.
+- Parte `durable` de `c97567e53d`: **não portada, decisão pendente.** O pacote `@earendil-works/pi-durable` é público: `getPublicWorkspacePackages()` (`scripts/release-packages.mjs`) o inclui na publicação. Nenhum `package.json` nem código do CLI depende dele, e o `coding-agent` não o lista. O check de browser smoke (`scripts/check-browser-smoke.mjs`) compila arquivos de `packages/durable/src`, então o pacote é validado pelo repo. O port exige `ToolTask`, o hook `afterTool` e `CodemodeDeadlineTask` (`./deadline.ts`), que o fork não tem; portar puxaria a feature de deadline do upstream. Revisar se o `durable` passar a ter consumidor ou se o gap de comportamento do codemode importar para os usuários da biblioteca. Dois testes do upstream dependem de `registerPendingNamespace`, também ausente.
+- 11 commits de `d182494cb8..23136d7627`: todos de `apps/p4`, `apps/p4-mac` e workflows `pi-roam*`. Nenhum toca `packages/` ou `scripts/`.
+
+### Pendências abertas
+
+- **Engines do Node (fechada):** `engines.node` passou a `>=22.19.0 <25 || >=26.15.1` em 12 manifests, com o `package-lock.json` e o `install-lock` regenerados. Fontes oficiais, consultadas em 2026-12-20: `nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability` (CVE-2026-143945: Node 26 até 26.15.0 afetado, corrigido em 26.15.1; Node 22 e 24 não afetados) e o calendário `nodejs/Release/schedule.json` (Node 25 fora de suporte desde 2026-06-01). O CVE é verificado pela fonte oficial, mas não testado localmente.
+- **Testes E2E de provedores reais** (`stream.test.ts`, `image-tool-result.test.ts`): falham igual na base. Dependem de chaves e de rede. Não é verificável localmente sem credenciais.
+- **Erros preexistentes:** `tsc --noEmit` (55 erros) e `biome` (1 erro em `coding-agent/.../loader.ts`) já falham na base `e43fa21c10`, com a mesma contagem neste branch. A suíte completa do `coding-agent` tem 52 falhas em 15 arquivos, as mesmas na base e no branch (3335 passam no branch, 3332 na base). Não foram causadas pelos ports, mas o gate de suíte completa está vermelho desde antes desta sincronização.
 
 ## Diferenças conhecidas em relação ao upstream
 
