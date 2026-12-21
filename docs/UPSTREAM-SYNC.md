@@ -61,7 +61,7 @@ Triagem dos 1750 commits sem merge desse intervalo. Os commits de `apps/p4`, `ap
 - `b5e9aa67f9` (modelo Clef 2 no Workers AI): feature de catálogo; conflita em `catalog/define.ts`.
 - `9f0e964165` e `c807bc50a0` (isolamento de testes): dependem de `scripts/test-suite.sh` e de `vitest.config.ts` removidos neste fork.
 - `868dd4209d` e `1b06f48a58` (Node 26.15.1 e CVE-2026-143945): o CI deste fork é `verify.yml`, sem pin de Node. Os arquivos que esses commits alteram são de `p4`.
-- Parte `durable` de `c97567e53d`: depende de `ToolTask` e do hook `afterTool`, que o fork não tem. Dois testes do upstream dependem de `registerPendingNamespace`, também ausente.
+- Parte `durable` de `c97567e53d`: **não portada, decisão pendente.** O pacote `@earendil-works/pi-durable` é público: `getPublicWorkspacePackages()` (`scripts/release-packages.mjs`) o inclui na publicação. Nenhum `package.json` nem código do CLI depende dele, e o `coding-agent` não o lista. O check de browser smoke (`scripts/check-browser-smoke.mjs`) compila arquivos de `packages/durable/src`, então o pacote é validado pelo repo. O port exige `ToolTask`, o hook `afterTool` e `CodemodeDeadlineTask` (`./deadline.ts`), que o fork não tem; portar puxaria a feature de deadline do upstream. Revisar se o `durable` passar a ter consumidor ou se o gap de comportamento do codemode importar para os usuários da biblioteca. Dois testes do upstream dependem de `registerPendingNamespace`, também ausente.
 - 11 commits de `d182494cb8..23136d7627`: todos de `apps/p4`, `apps/p4-mac` e workflows `pi-roam*`. Nenhum toca `packages/` ou `scripts/`.
 
 ### Pendências abertas
