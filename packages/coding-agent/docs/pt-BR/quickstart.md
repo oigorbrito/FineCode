@@ -97,12 +97,12 @@ Comece pelo mecanismo menos poderoso que atenda à sua necessidade:
 | Necessidade | Comece por |
 |---|---|
 | Dar ao FineCode instruções persistentes para uma pasta | [`AGENTS.md`](configuration.md#context-files) |
-| Reutilizar um prompt no menu `/` | [Modelo de prompt](../prompt-templates.md) |
+| Reutilizar um prompt no menu `/` | [Modelo de prompt](prompt-templates.md) |
 | Adicionar instruções específicas para uma tarefa e arquivos de apoio | [Skill](skills.md) |
 | Adicionar ferramentas executáveis, comandos ou handlers de eventos | [Extensão](extensions.md) |
-| Criar um componente personalizado para o terminal | [Interface de terminal](../tui.md) |
+| Criar um componente personalizado para o terminal | [Interface de terminal](tui.md) |
 | Conectar um serviço de modelos não compatível por padrão | [Provedor personalizado](custom-provider.md) |
-| Instalar ou distribuir vários recursos | [Pacote FineCode](../packages.md) |
+| Instalar ou distribuir vários recursos | [Pacote FineCode](packages.md) |
 
 ## Desinstale o FineCode
 
