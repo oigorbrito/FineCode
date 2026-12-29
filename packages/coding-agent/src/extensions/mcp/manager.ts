@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { SelectItem } from "@earendil-works/pi-tui";
-import { getAgentDir } from "../../config.ts";
+import { APP_NAME, getAgentDir } from "../../config.ts";
 import type { ExtensionContext } from "../../core/extensions/types.ts";
 import {
 	describeTransport,
@@ -47,14 +47,29 @@ export function exposureOf(entry: McpServerEntry): McpExposure {
 	return entry.config.exposure ?? "codemode";
 }
 
+export function authProviderOf(entry: McpServerEntry): string | undefined {
+	return "url" in entry.config ? entry.config.auth?.provider : undefined;
+}
+
+export function providerAuthMessage(name: string, provider: string, action: "login" | "logout", isTui: boolean): string {
+	const command = isTui
+		? action === "login"
+			? `Run /login ${provider}.`
+			: `Run /logout and select "${provider}".`
+		: `Run "${APP_NAME} auth ${action} ${provider}".`;
+	return `MCP server "${name}" uses the credentials of provider "${provider}". ${command}`;
+}
+
 /** Short state for lists and the startup report. `withError` appends the first line of a failure. */
-export function describeState(server: McpServer, withError = true): string {
+export function describeState(server: McpServer, withError = true, isTui = true): string {
 	if (!isServerEnabled(server)) return "disabled";
 	const connection = server.connection;
 	if (!connection) return "starting";
 	switch (connection.state) {
-		case "needs-auth":
-			return "needs sign-in";
+		case "needs-auth": {
+			const provider = authProviderOf(server.entry);
+			return provider ? `needs sign-in (${isTui ? `/login ${provider}` : `${APP_NAME} auth login ${provider}`})` : "needs sign-in";
+		}
 		case "failed":
 			return withError ? `failed: ${firstLine(connection.error ?? "unknown error")}` : "failed";
 		case "connected": {
@@ -160,7 +175,7 @@ export function createMcpManager(deps: McpManagerDeps): {
 			}
 		} else {
 			const state = connection?.state;
-			if (state === "needs-auth")
+			if (state === "needs-auth" && !authProviderOf(server.entry))
 				items.push({ value: "signin", label: "Sign in", description: "opens the browser" });
 			if (state === "connected" && connection) {
 				items.push({ value: "tools", label: "Tools", description: `${connection.tools.length} offered` });

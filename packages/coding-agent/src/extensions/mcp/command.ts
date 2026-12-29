@@ -1,7 +1,14 @@
 import { resolve } from "node:path";
-import { getAgentDir } from "../../config.ts";
+import { APP_NAME, getAgentDir } from "../../config.ts";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "../../core/extensions/types.ts";
-import { describeState, exposureOf, isServerEnabled, type McpServer } from "./manager.ts";
+import {
+	authProviderOf,
+	describeState,
+	exposureOf,
+	isServerEnabled,
+	providerAuthMessage,
+	type McpServer,
+} from "./manager.ts";
 import type { McpSignInPrompt } from "./oauth.ts";
 import { type McpUi, showMcpManager } from "./ui.ts";
 
@@ -36,7 +43,11 @@ export function registerMcpCommand(pi: ExtensionAPI, deps: McpCommandDeps): void
 			const { name } = server.entry;
 			const exposure = exposureOf(server.entry);
 			const connection = server.connection;
-			if (connection?.state === "needs-auth") return `${name}: needs sign-in, run /mcp login ${name} (${exposure})`;
+			if (connection?.state === "needs-auth") {
+				const provider = authProviderOf(server.entry);
+				if (provider) return `${name}: needs sign-in, run "${APP_NAME} auth login ${provider}" (${exposure})`;
+				return `${name}: needs sign-in, run /mcp login ${name} (${exposure})`;
+			}
 			const tools = connection?.state === "connected" ? `, ${connection.tools.length} tools` : "";
 			const state = !isServerEnabled(server)
 				? "disabled"
@@ -86,6 +97,41 @@ export function registerMcpCommand(pi: ExtensionAPI, deps: McpCommandDeps): void
 		eligible: usesOAuth,
 		preferred: (server: McpServer) => server.connection?.state === "needs-auth",
 		none: "No enabled MCP server uses OAuth. Only HTTP servers without an Authorization header do.",
+	};
+
+	const pickOAuthServer = async (
+		action: "login" | "logout",
+		name: string | undefined,
+		ctx: ExtensionCommandContext,
+	): Promise<McpServer | undefined> => {
+		const isTui = ctx.mode === "tui";
+		if (name) {
+			const target = deps.findServer(name);
+			const provider = target ? authProviderOf(target.entry) : undefined;
+			if (target && provider) {
+				ctx.ui.notify(providerAuthMessage(target.entry.name, provider, action, isTui), "error");
+				return undefined;
+			}
+			return pickServer(name, ctx, oauthPick);
+		}
+		const servers = deps.getServers();
+		if (!servers.some(usesOAuth)) {
+			const providerServers = servers.flatMap((server) => {
+				const provider = authProviderOf(server.entry);
+				return provider ? [{ server, provider }] : [];
+			});
+			if (providerServers.length === 1) {
+				const { server, provider } = providerServers[0];
+				ctx.ui.notify(providerAuthMessage(server.entry.name, provider, action, isTui), "error");
+			} else if (providerServers.length > 1) {
+				const providers = [...new Set(providerServers.map(({ provider }) => provider))].join(", ");
+				ctx.ui.notify(`No enabled MCP server uses OAuth. Run /logout and select a provider (${providers}).`, "info");
+			} else {
+				ctx.ui.notify(oauthPick.none, "info");
+			}
+			return undefined;
+		}
+		return pickServer(undefined, ctx, oauthPick);
 	};
 
 	const loginCommand = async (server: McpServer, ctx: ExtensionCommandContext) => {
@@ -163,12 +209,12 @@ export function registerMcpCommand(pi: ExtensionAPI, deps: McpCommandDeps): void
 			await deps.getPending();
 			switch (action) {
 				case "login": {
-					const server = await pickServer(name, ctx, oauthPick);
+					const server = await pickOAuthServer("login", name, ctx);
 					if (server) await loginCommand(server, ctx);
 					return;
 				}
 				case "logout": {
-					const server = await pickServer(name, ctx, oauthPick);
+					const server = await pickOAuthServer("logout", name, ctx);
 					if (!server) return;
 					const removed = await deps.signOut(server);
 					ctx.ui.notify(
@@ -191,7 +237,7 @@ export function registerMcpCommand(pi: ExtensionAPI, deps: McpCommandDeps): void
 					if (failure) ctx.ui.notify(failure, "error");
 					else {
 						deps.ensureDiscoveryActive(ctx);
-						ctx.ui.notify(`Reconnected to MCP server "${server.entry.name}" (${describeState(server)}).`, "info");
+						ctx.ui.notify(`Reconnected to MCP server "${server.entry.name}" (${describeState(server, true, ctx.mode === "tui")}).`, "info");
 					}
 					return;
 				}
