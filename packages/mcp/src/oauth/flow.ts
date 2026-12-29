@@ -336,15 +336,14 @@ interface FlowUse {
 	storedClientId?: string;
 }
 
-async function runFlow(
+async function resolveDiscovery(
 	provider: OAuthClientProvider,
 	options: OAuthFlowOptions,
-	use: FlowUse = {},
-): Promise<OAuthFlowResult> {
-	const metadataUrl = options.authorizationServerMetadataUrl && secureEndpoint(options.authorizationServerMetadataUrl);
+	metadataUrl: URL | undefined,
+): Promise<OAuthDiscoveryState> {
 	// With a configured metadata URL, discovery is not cached, so changing the URL applies at once.
 	const cached = metadataUrl ? undefined : await provider.discoveryState?.();
-	const discovered = cached?.authorizationServerUrl
+	const discovered: OAuthDiscoveryState = cached?.authorizationServerUrl
 		? {
 				authorizationServerUrl: cached.authorizationServerUrl,
 				authorizationServerMetadata:
@@ -369,11 +368,17 @@ async function runFlow(
 			...(options.resourceMetadataUrl ? { resourceMetadataUrl: options.resourceMetadataUrl.href } : {}),
 		});
 	}
+	return discovered;
+}
+
+async function resolveClient(
+	provider: OAuthClientProvider,
+	options: OAuthFlowOptions,
+	discovered: OAuthDiscoveryState,
+	scope: string | undefined,
+	use: FlowUse,
+): Promise<{ client: OAuthClientInformationMixed; redirectUrl: string } | "REDIRECT"> {
 	const metadata = discovered.authorizationServerMetadata;
-	const resource = selectResource(options.serverUrl, discovered.resourceMetadata);
-	// `||`, not `??`: an empty scope (for example from `scopes_supported: []`) falls through to the next source.
-	const scope =
-		options.scope || discovered.resourceMetadata?.scopes_supported?.join(" ") || provider.clientMetadata.scope;
 	const stored = await provider.clientInformation();
 	use.storedClientId = stored?.client_id;
 	const clientDocument = stored ? undefined : provider.clientMetadataDocument?.(metadata);
@@ -409,6 +414,75 @@ async function runFlow(
 		});
 		await provider.saveClientInformation(client);
 	}
+	return { client, redirectUrl };
+}
+
+async function exchangeCodeGrant(
+	provider: OAuthClientProvider,
+	options: OAuthFlowOptions,
+	discovered: OAuthDiscoveryState,
+	tokenOptions: TokenRequestOptions,
+	redirectUrl: string,
+	scope: string | undefined,
+): Promise<void> {
+	const metadata = discovered.authorizationServerMetadata;
+	// RFC 9207: never send a code from another authorization server to this one. Without metadata there
+	// is no issuer to compare with, so any `iss` is rejected.
+	const iss = options.iss;
+	if (iss !== undefined || metadata?.authorization_response_iss_parameter_supported) {
+		if (iss !== metadata?.issuer) throw new OAuthIssuerMismatchError(metadata?.issuer, iss);
+	}
+	const tokens = await exchangeAuthorizationCode(discovered.authorizationServerUrl, {
+		...tokenOptions,
+		code: options.authorizationCode!,
+		codeVerifier: await provider.codeVerifier(),
+		redirectUrl,
+	});
+	// A response without `scope` grants the requested scope (RFC 6749 §5.1). Recorded so a step-up can
+	// keep it. Callers pass the options of the authorization request, so `scope` is what was requested.
+	await provider.saveTokens(withScope(tokens, scope));
+}
+
+async function tryRefreshGrant(
+	provider: OAuthClientProvider,
+	options: OAuthFlowOptions,
+	discovered: OAuthDiscoveryState,
+	tokenOptions: TokenRequestOptions,
+): Promise<boolean> {
+	const existing = options.skipRefresh ? undefined : await provider.tokens();
+	if (!existing?.refresh_token) return false;
+	try {
+		const tokens = await refreshAuthorization(discovered.authorizationServerUrl, {
+			...tokenOptions,
+			refreshToken: existing.refresh_token,
+		});
+		// A refresh without `scope` keeps the scope of the grant (RFC 6749 §6).
+		await provider.saveTokens(withScope(tokens, existing.scope));
+		return true;
+	} catch (error) {
+		if (options.signal?.aborted || error instanceof OAuthInsecureEndpointError) throw error;
+		if (error instanceof OAuthError && error.code !== "server_error") throw error;
+		return false;
+	}
+}
+
+async function runFlow(
+	provider: OAuthClientProvider,
+	options: OAuthFlowOptions,
+	use: FlowUse = {},
+): Promise<OAuthFlowResult> {
+	const metadataUrl = options.authorizationServerMetadataUrl && secureEndpoint(options.authorizationServerMetadataUrl);
+	const discovered = await resolveDiscovery(provider, options, metadataUrl);
+	const metadata = discovered.authorizationServerMetadata;
+	const resource = selectResource(options.serverUrl, discovered.resourceMetadata);
+	// `||`, not `??`: an empty scope (for example from `scopes_supported: []`) falls through to the next source.
+	const scope =
+		options.scope || discovered.resourceMetadata?.scopes_supported?.join(" ") || provider.clientMetadata.scope;
+
+	const resolvedClient = await resolveClient(provider, options, discovered, scope, use);
+	if (resolvedClient === "REDIRECT") return "REDIRECT";
+	const { client, redirectUrl } = resolvedClient;
+
 	const tokenOptions: TokenRequestOptions = {
 		metadata,
 		clientInformation: client,
@@ -418,39 +492,14 @@ async function runFlow(
 		signal: options.signal,
 	};
 	if (options.authorizationCode) {
-		// RFC 9207: never send a code from another authorization server to this one. Without metadata there
-		// is no issuer to compare with, so any `iss` is rejected.
-		const iss = options.iss;
-		if (iss !== undefined || metadata?.authorization_response_iss_parameter_supported) {
-			if (iss !== metadata?.issuer) throw new OAuthIssuerMismatchError(metadata?.issuer, iss);
-		}
-		const tokens = await exchangeAuthorizationCode(discovered.authorizationServerUrl, {
-			...tokenOptions,
-			code: options.authorizationCode,
-			codeVerifier: await provider.codeVerifier(),
-			redirectUrl,
-		});
-		// A response without `scope` grants the requested scope (RFC 6749 §5.1). Recorded so a step-up can
-		// keep it. Callers pass the options of the authorization request, so `scope` is what was requested.
-		await provider.saveTokens(withScope(tokens, scope));
+		await exchangeCodeGrant(provider, options, discovered, tokenOptions, redirectUrl, scope);
 		return "AUTHORIZED";
 	}
-	const existing = options.skipRefresh ? undefined : await provider.tokens();
-	if (existing?.refresh_token) {
-		try {
-			const tokens = await refreshAuthorization(discovered.authorizationServerUrl, {
-				...tokenOptions,
-				refreshToken: existing.refresh_token,
-			});
-			// A refresh without `scope` keeps the scope of the grant (RFC 6749 §6).
-			await provider.saveTokens(withScope(tokens, existing.scope));
-			return "AUTHORIZED";
-		} catch (error) {
-			if (options.signal?.aborted || error instanceof OAuthInsecureEndpointError) throw error;
-			if (error instanceof OAuthError && error.code !== "server_error") throw error;
-		}
+	if (await tryRefreshGrant(provider, options, discovered, tokenOptions)) {
+		return "AUTHORIZED";
 	}
 	if (options.refreshOnly) return "REDIRECT";
+
 	const state = await provider.state?.();
 	const authorization = await startAuthorization(discovered.authorizationServerUrl, {
 		metadata,
