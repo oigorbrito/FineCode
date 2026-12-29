@@ -10,6 +10,8 @@ os.environ.setdefault("GITHUB_REPOSITORY", "example/FineCode")
 os.environ.setdefault("GITHUB_TOKEN", "offline")
 source = Path(__file__).resolve().parents[1] / "scripts" / "import_upstream_prs.py"
 spec = importlib.util.spec_from_file_location("upstream_review_import", source)
+if spec is None or spec.loader is None:
+    raise ImportError(f"Cannot load upstream importer: {source}")
 importer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(importer)
 
@@ -103,19 +105,28 @@ class ReviewDraftTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_import_one_routes_incompatible_initial_patch_to_review_draft(self):
-        self.check_initial_patch(reverse_status=1, expected="review_only_created")
+        self._assert_initial_patch_failure(reverse_returncode=1,
+                                           expected="review_only_created")
 
-    def test_import_one_skips_initial_patch_already_present(self):
-        self.check_initial_patch(reverse_status=0, expected="existing")
+    def test_import_one_recognizes_already_applied_initial_patch(self):
+        self._assert_initial_patch_failure(reverse_returncode=0,
+                                           expected="existing")
 
-    def check_initial_patch(self, reverse_status, expected):
+    def _assert_initial_patch_failure(self, reverse_returncode, expected):
         calls = []
         patch_bytes = b"diff --git a/a b/a"
+        apply_cmd = ("apply", *importer.EXCLUDE_APPLY_ARGS, "--3way", "--index", "-")
+        reverse_cmd = ("apply", *importer.EXCLUDE_APPLY_ARGS, "--reverse", "--check", "-")
         def fake_git(*args, **kwargs):
             calls.append(args)
+            if args == apply_cmd or args == reverse_cmd:
+                self.assertEqual(kwargs.get("input_data"), patch_bytes)
+                self.assertFalse(kwargs.get("ok"))
+                return SimpleNamespace(
+                    returncode=1 if args == apply_cmd else reverse_returncode,
+                    stdout=b"")
             if args[0] == "apply":
-                status = reverse_status if "--reverse" in args else 1
-                return SimpleNamespace(returncode=status, stdout=b"")
+                raise AssertionError(args)
             return SimpleNamespace(returncode=0, stdout=b"")
         def fake_api(path, method="GET", data=None, accept=None):
             if path.endswith("/pulls/42") and accept == "application/vnd.github.v3.patch":
@@ -129,14 +140,12 @@ class ReviewDraftTests(unittest.TestCase):
              patch.object(importer, "stage_conflict_review", return_value="review_only_created") as stage:
             result = importer.import_one({"number": 42})
         self.assertEqual(result, expected)
-        if reverse_status:
+        if reverse_returncode:
             stage.assert_called_once_with(UPSTREAM, "upstream/pi-pr-42")
         else:
             stage.assert_not_called()
-        attempts = [cmd for cmd in calls if cmd[0] == "apply"]
-        self.assertEqual(len(attempts), 2)
-        self.assertEqual(attempts[0][-3:], ("--3way", "--index", "-"))
-        self.assertEqual(attempts[1][-3:], ("--reverse", "--check", "-"))
+        self.assertEqual([cmd for cmd in calls if cmd[0] == "apply"],
+                         [apply_cmd, reverse_cmd])
         self.assertFalse(any(cmd[0] == "push" for cmd in calls))
 
 
