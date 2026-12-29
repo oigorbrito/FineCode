@@ -13,8 +13,6 @@ import {
 	VERSION,
 } from "../src/config.ts";
 import { FINECODE_ATTRIBUTION, getClientIdentity } from "../src/core/client-identity.ts";
-import type { SettingsManager } from "../src/core/settings-manager.ts";
-import { shouldReportPiInstallTelemetry } from "../src/core/telemetry.ts";
 import { FINECODE_RUNTIME_RELEASE_MARKER } from "../src/utils/version-check.ts";
 
 afterEach(() => {
@@ -48,20 +46,11 @@ describe("FineCode identity compatibility", () => {
 		});
 	});
 
-	test("does not send FineCode install telemetry to the upstream Pi service", () => {
-		expect(shouldReportPiInstallTelemetry(PACKAGE_NAME)).toBe(false);
-		expect(shouldReportPiInstallTelemetry("@earendil-works/pi-coding-agent")).toBe(true);
-	});
-
 	test("uses FineCode attribution in client identity", () => {
-		const settings = { getEnableInstallTelemetry: () => true } as unknown as SettingsManager;
-		const identity = getClientIdentity(settings);
+		const identity = getClientIdentity();
 		expect(identity.version).toBe(VERSION);
 		expect(identity.attribution).toEqual(FINECODE_ATTRIBUTION);
 		expect(identity.attribution?.name).toBe("FineCode");
-
-		const disabledSettings = { getEnableInstallTelemetry: () => false } as unknown as SettingsManager;
-		expect(getClientIdentity(disabledSettings).attribution).toBeNull();
 	});
 
 	test("prefers the FineCode agent-dir variable and accepts the legacy Pi variable", () => {
