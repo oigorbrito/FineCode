@@ -56,7 +56,7 @@ Pendente: modelo de ameaça completo.
 
 ## Registro de decisões
 
-- **Sincronização com o upstream por seleção:** correções são portadas por commit, com referência ao hash upstream na mensagem. Merge do histórico completo foi descartado (sem ancestral comum).
+- **Sincronização com o upstream por seleção:** correções são portadas por commit, com referência ao hash upstream na mensagem. Merge do histórico completo foi descartado (sem ancestral comum). Registro dos portes e das decisões em `docs/UPSTREAM-SYNC.md`.
 - **`innerHTML` no exportador HTML:** mantido por enquanto. O bloqueio do pi-lens (`no-inner-html-js`) foi aceito como risco conhecido até que se decida migrar o exportador para construção de DOM. Essa decisão é reversível e deve ser revista antes de qualquer exportação de sessões não confiáveis.
 - **Correções do Windows:** `format-resume-command` e dois testes de timeout do bash falham só no Windows (caminhos e comportamento do shell); passam no Linux.
 - **Shebang do Bun (`152dcc78f`):** não portado; depende da decisão de manter o fluxo de `update` do FineCode.
