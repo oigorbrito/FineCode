@@ -10,8 +10,6 @@ os.environ.setdefault("GITHUB_REPOSITORY", "example/FineCode")
 os.environ.setdefault("GITHUB_TOKEN", "offline")
 source = Path(__file__).resolve().parents[1] / "scripts" / "import_upstream_prs.py"
 spec = importlib.util.spec_from_file_location("upstream_review_import", source)
-if spec is None or spec.loader is None:
-    raise ImportError(f"Cannot load upstream importer: {source}")
 importer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(importer)
 
