@@ -1,15 +1,17 @@
 import importlib.util
 import os
+import tempfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
-import tempfile
 from unittest.mock import patch
 
 os.environ.setdefault("GITHUB_REPOSITORY", "example/FineCode")
 os.environ.setdefault("GITHUB_TOKEN", "offline")
 source = Path(__file__).resolve().parents[1] / "scripts" / "import_upstream_prs.py"
 spec = importlib.util.spec_from_file_location("upstream_review_import", source)
+if spec is None or spec.loader is None:
+    raise ImportError(f"Cannot load upstream importer: {source}")
 importer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(importer)
 
@@ -103,11 +105,18 @@ class ReviewDraftTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_import_one_routes_incompatible_initial_patch_to_review_draft(self):
+        self.check_initial_patch(reverse_status=1, expected="review_only_created")
+
+    def test_import_one_skips_initial_patch_already_present(self):
+        self.check_initial_patch(reverse_status=0, expected="existing")
+
+    def check_initial_patch(self, reverse_status, expected):
         calls = []
         def fake_git(*args, **kwargs):
             calls.append(args)
-            if args[:3] == ("apply", "--3way", "--index"):
-                return SimpleNamespace(returncode=1, stdout=b"")
+            if args[0] == "apply":
+                status = reverse_status if "--reverse" in args else 1
+                return SimpleNamespace(returncode=status, stdout=b"")
             return SimpleNamespace(returncode=0, stdout=b"")
         def fake_api(path, method="GET", data=None, accept=None):
             if path.endswith("/pulls/42") and accept == "application/vnd.github.v3.patch":
@@ -120,9 +129,15 @@ class ReviewDraftTests(unittest.TestCase):
              patch.object(importer, "git", side_effect=fake_git), \
              patch.object(importer, "stage_conflict_review", return_value="review_only_created") as stage:
             result = importer.import_one({"number": 42})
-        self.assertEqual(result, "review_only_created")
-        stage.assert_called_once_with(UPSTREAM, "upstream/pi-pr-42")
-        self.assertTrue(any(cmd[:3] == ("apply", "--3way", "--index") for cmd in calls))
+        self.assertEqual(result, expected)
+        if reverse_status:
+            stage.assert_called_once_with(UPSTREAM, "upstream/pi-pr-42")
+        else:
+            stage.assert_not_called()
+        attempts = [cmd for cmd in calls if cmd[0] == "apply"]
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[0][-3:], ("--3way", "--index", "-"))
+        self.assertEqual(attempts[1][-3:], ("--reverse", "--check", "-"))
         self.assertFalse(any(cmd[0] == "push" for cmd in calls))
 
 
