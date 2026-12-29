@@ -381,7 +381,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			for (const server of only ?? servers) {
 				const state = server.connection?.state;
 				if (state === "needs-auth" || state === "failed")
-					lines.push(`${server.entry.name}: ${describeState(server)}`);
+					lines.push(`${server.entry.name}: ${describeState(server, true, ctx.mode === "tui")}`);
 			}
 			if (lines.length === 0) return;
 			ctx.ui.notify(
