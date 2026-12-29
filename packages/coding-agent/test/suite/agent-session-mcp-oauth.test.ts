@@ -204,7 +204,7 @@ describe("AgentSession MCP OAuth", () => {
 
 		const fallback = await setup("follow");
 		await fallback.harness.session.prompt("/mcp login issues");
-		expect(fallback.server.registrations.map((metadata) => metadata.client_name)).toEqual(["pi"]);
+		expect(fallback.server.registrations.map((metadata) => metadata.client_name)).toEqual(["finecode"]);
 		// OpenID Connect servers reject the loopback redirect URI of a `web` client (#10493).
 		expect(fallback.server.registrations.map((metadata) => metadata.application_type)).toEqual(["native"]);
 	});
@@ -276,7 +276,7 @@ describe("AgentSession MCP OAuth", () => {
 	});
 
 	// #12756
-	it("points non-TUI /mcp status, login, and logout to pi auth commands for auth.provider servers", async () => {
+	it("points non-TUI /mcp status, login, and logout to finecode auth commands for auth.provider servers", async () => {
 		const server = await startOAuthMcpServer();
 		cleanups.push(server.close);
 		const entry: McpServerEntry = {
@@ -304,28 +304,28 @@ describe("AgentSession MCP OAuth", () => {
 
 		await harness.session.prompt("/mcp");
 		expect(notifications).toContain(
-			"MCP servers need attention:\n  radius: needs sign-in (pi auth login radius)\nRun /mcp to fix.",
+			"MCP servers need attention:\n  radius: needs sign-in (finecode auth login radius)\nRun /mcp to fix.",
 		);
-		expect(notifications.at(-1)).toBe('radius: needs sign-in, run "pi auth login radius" (direct)');
+		expect(notifications.at(-1)).toBe('radius: needs sign-in, run "finecode auth login radius" (direct)');
 
 		await harness.session.prompt("/mcp login radius");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth login radius".',
+			'MCP server "radius" uses the credentials of provider "radius". Run "finecode auth login radius".',
 		);
 
 		await harness.session.prompt("/mcp logout radius");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth logout radius".',
+			'MCP server "radius" uses the credentials of provider "radius". Run "finecode auth logout radius".',
 		);
 
 		await harness.session.prompt("/mcp login");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth login radius".',
+			'MCP server "radius" uses the credentials of provider "radius". Run "finecode auth login radius".',
 		);
 
 		await harness.session.prompt("/mcp logout");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth logout radius".',
+			'MCP server "radius" uses the credentials of provider "radius". Run "finecode auth logout radius".',
 		);
 	});
 
