@@ -10,12 +10,13 @@ const binary = process.env.PI_NOMOS_BIN;
 if (!binary) throw Error("Real Nomos required");
 function fixture(t) {
   const temp = mkdtempSync(join(tmpdir(), "finecode-gates-"));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  t.after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const root = join(temp, "repo"), state = join(temp, "state");
   mkdirSync(root);
   const env = isolatedEnv(state, root);
   env.GOTMPDIR = join(state, "go-tmp");
   mkdirSync(env.GOTMPDIR, { recursive: true });
+  if (process.platform === "win32") env.GOFLAGS = "-work";
   const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "PATH";
   env[pathKey] = [dirname(binary), env[pathKey]].filter(Boolean).join(delimiter);
   const git = (...args) => execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
