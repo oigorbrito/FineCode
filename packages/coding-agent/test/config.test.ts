@@ -52,9 +52,12 @@ afterEach(() => {
 	}
 });
 
-function createNpmPrefixInstall(template = "pi-prefix-"): { prefix: string; packageDir: string } {
+function createNpmPrefixInstall(
+	template = "pi-prefix-",
+	rootSegments: string[] = ["lib", "node_modules"],
+): { prefix: string; packageDir: string } {
 	const prefix = mkdtempSync(join(tmpdir(), template));
-	const root = join(prefix, "lib", "node_modules");
+	const root = join(prefix, ...rootSegments);
 	const scopeDir = join(root, "@earendil-works");
 	const packageDir = join(scopeDir, "pi-coding-agent");
 	mkdirSync(packageDir, { recursive: true });
@@ -71,8 +74,7 @@ function createPnpmGlobalInstall(): { root: string; packageDir: string } {
 	const packageDir = join(root, "@mariozechner", "pi-coding-agent");
 	mkdirSync(packageDir, { recursive: true });
 	mkdirSync(binDir, { recursive: true });
-	writeFileSync(join(binDir, process.platform === "win32" ? "pnpm.cmd" : "pnpm"), createFakePnpmScript(root));
-	chmodSync(join(binDir, process.platform === "win32" ? "pnpm.cmd" : "pnpm"), 0o755);
+	writeFakeCli(binDir, "pnpm", createFakePnpmScript(root), createFakeNodeCli(["root", "-g"], root));
 	tempDir = temp;
 	process.env.PATH = `${binDir}${delimiter}${originalPath ?? ""}`;
 	process.env.PI_PACKAGE_DIR = packageDir;
@@ -98,8 +100,7 @@ function createYarnGlobalInstall(): { globalDir: string; packageDir: string } {
 	const packageDir = join(globalDir, "node_modules", "@mariozechner", "pi-coding-agent");
 	mkdirSync(packageDir, { recursive: true });
 	mkdirSync(binDir, { recursive: true });
-	writeFileSync(join(binDir, process.platform === "win32" ? "yarn.cmd" : "yarn"), createFakeYarnScript(globalDir));
-	chmodSync(join(binDir, process.platform === "win32" ? "yarn.cmd" : "yarn"), 0o755);
+	writeFakeCli(binDir, "yarn", createFakeYarnScript(globalDir), createFakeNodeCli(["global", "dir"], globalDir));
 	tempDir = temp;
 	process.env.PATH = `${binDir}${delimiter}${originalPath ?? ""}`;
 	process.env.PI_PACKAGE_DIR = packageDir;
@@ -116,8 +117,7 @@ function createBunGlobalInstall(): { packageDir: string } {
 	const packageDir = join(scopeDir, "pi-coding-agent");
 	mkdirSync(packageDir, { recursive: true });
 	mkdirSync(bunBin, { recursive: true });
-	writeFileSync(join(bunBin, process.platform === "win32" ? "bun.cmd" : "bun"), createFakeBunScript(bunBin));
-	chmodSync(join(bunBin, process.platform === "win32" ? "bun.cmd" : "bun"), 0o755);
+	writeFakeCli(bunBin, "bun", createFakeBunScript(bunBin), createFakeNodeCli(["pm", "bin", "-g"], bunBin));
 	tempDir = temp;
 	process.env.PATH = `${bunBin}${delimiter}${originalPath ?? ""}`;
 	process.env.PI_PACKAGE_DIR = packageDir;
@@ -125,26 +125,36 @@ function createBunGlobalInstall(): { packageDir: string } {
 	return { packageDir };
 }
 
-function createFakePnpmScript(root: string): string {
+/**
+ * Writes a fake package-manager CLI. On Windows, cross-spawn does not keep cmd `if` argument matching
+ * intact, so the `.cmd` shim delegates to a Node script instead.
+ */
+function writeFakeCli(binDir: string, name: string, posixScript: string, nodeScript: string): void {
 	if (process.platform === "win32") {
-		return `@echo off\r\nif "%1"=="root" if "%2"=="-g" echo ${root}\r\n`;
+		writeFileSync(join(binDir, `${name}.js`), nodeScript);
+		writeFileSync(join(binDir, `${name}.cmd`), `@echo off\r\n"${process.execPath}" "%~dp0${name}.js" %*\r\n`);
+		return;
 	}
+	writeFileSync(join(binDir, name), posixScript);
+	chmodSync(join(binDir, name), 0o755);
+}
+
+/** Node script that prints `output` when its arguments start with `args`, and fails otherwise. */
+function createFakeNodeCli(args: string[], output: string): string {
+	return `const args = process.argv.slice(2);\nif (${JSON.stringify(args)}.every((arg, i) => args[i] === arg)) console.log(${JSON.stringify(output)});\nelse process.exit(1);\n`;
+}
+
+function createFakePnpmScript(root: string): string {
 	const escapedRoot = root.replaceAll("'", "'\\''");
 	return `#!/bin/sh\nif [ "$1" = "root" ] && [ "$2" = "-g" ]; then\n\tprintf '%s\\n' '${escapedRoot}'\n\texit 0\nfi\nexit 1\n`;
 }
 
 function createFakeYarnScript(globalDir: string): string {
-	if (process.platform === "win32") {
-		return `@echo off\r\nif "%1"=="global" if "%2"=="dir" echo ${globalDir}\r\n`;
-	}
 	const escapedGlobalDir = globalDir.replaceAll("'", "'\\''");
 	return `#!/bin/sh\nif [ "$1" = "global" ] && [ "$2" = "dir" ]; then\n\tprintf '%s\\n' '${escapedGlobalDir}'\n\texit 0\nfi\nexit 1\n`;
 }
 
 function createFakeBunScript(bunBin: string): string {
-	if (process.platform === "win32") {
-		return `@echo off\r\nif "%1"=="pm" if "%2"=="bin" if "%3"=="-g" echo ${bunBin}\r\n`;
-	}
 	const escapedBunBin = bunBin.replaceAll("'", "'\\''");
 	return `#!/bin/sh\nif [ "$1" = "pm" ] && [ "$2" = "bin" ] && [ "$3" = "-g" ]; then\n\tprintf '%s\\n' '${escapedBunBin}'\n\texit 0\nfi\nexit 1\n`;
 }
@@ -280,7 +290,11 @@ describe("detectInstallMethod", () => {
 	});
 
 	test("self-update respects configured npmCommand", () => {
-		const { prefix } = createNpmPrefixInstall();
+		// npm's global root is <prefix>/lib/node_modules on POSIX but <prefix>\node_modules on Windows.
+		const { prefix } = createNpmPrefixInstall(
+			"pi-prefix-",
+			process.platform === "win32" ? ["node_modules"] : ["lib", "node_modules"],
+		);
 
 		const command = getSelfUpdateCommand("@earendil-works/pi-coding-agent", ["npm", "--prefix", prefix]);
 
@@ -469,7 +483,8 @@ describe("detectInstallMethod", () => {
 		});
 	});
 
-	test("does not self-update when npm install path is not writable", () => {
+	// chmod write bits are not enforced on Windows directories, so the read-only install cannot be simulated there.
+	test.skipIf(process.platform === "win32")("does not self-update when npm install path is not writable", () => {
 		const { packageDir } = createNpmPrefixInstall();
 		chmodSync(packageDir, 0o500);
 
