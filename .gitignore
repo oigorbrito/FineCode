@@ -89,8 +89,6 @@ packages/*/dist-firefox/
 packages/ai/src/providers/data/
 packages/ai/src/providers/.model-generation-*/
 packages/coding-agent/binaries/
-packages/env/bin/
-packages/env/daemon/target/
 .artifacts/
 *.tsbuildinfo
 *.cpuprofile
