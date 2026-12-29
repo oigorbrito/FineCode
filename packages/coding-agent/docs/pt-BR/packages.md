@@ -128,4 +128,4 @@ O mesmo pacote pode aparecer nas configurações pessoais e do projeto. Em geral
 
 O FineCode identifica pacotes npm pelo nome do pacote, pacotes git pela URL do repositório sem a referência e pacotes locais pelo caminho absoluto resolvido. Isso impede que o mesmo pacote seja carregado duas vezes por declarações equivalentes.
 
-Consulte [Extensões](extensions.md), [Skills](skills.md), [Modelos de prompt](prompt-templates.md) e [Temas](../themes.md) para projetar cada recurso antes de empacotá-lo.
+Consulte [Extensões](extensions.md), [Skills](skills.md), [Modelos de prompt](prompt-templates.md) e [Temas](themes.md) para projetar cada recurso antes de empacotá-lo.
