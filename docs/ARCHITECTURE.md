@@ -23,7 +23,7 @@ Ordem de build, conforme o script `build` do `package.json` da raiz:
 | `codemode` | Execução de JavaScript em sandbox, cuja única capacidade é chamar ferramentas injetadas |
 | `mcp` | Cliente do Model Context Protocol (transporte stdio, OAuth) |
 | `ai` | API unificada de LLMs com descoberta de modelos, retries e OAuth de callback |
-| `durable` | Runtime de conversas, tarefas e documentos duráveis |
+| `durable` | Runtime de conversas, tarefas e documentos duráveis; hooks consultam o agente resolvido na fase via `HookApi.agent` |
 | `agent` | Agente de uso geral com abstração de transporte e gerenciamento de estado |
 | `coding-agent` | CLI de agente de codificação (`finecode`), ferramentas de leitura, edição e shell, exportação HTML |
 
