@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, delimiter } from "node:path";
 import { invoke, payload, isolatedEnv, recallMemory, stopDecision, lifecycleMessage } from "./adapter.mjs";
 
 const binary = process.env.PI_NOMOS_BIN;
@@ -14,7 +14,10 @@ function fixture(t) {
   const root = join(temp, "repo"), state = join(temp, "state");
   mkdirSync(root);
   const env = isolatedEnv(state, root);
-  env.PATH = dirname(binary) + ":" + env.PATH;
+  env.GOTMPDIR = join(state, "go-tmp");
+  mkdirSync(env.GOTMPDIR, { recursive: true });
+  const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+  env[pathKey] = [dirname(binary), env[pathKey]].filter(Boolean).join(delimiter);
   const git = (...args) => execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const cli = (...args) => execFileSync(binary, args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   git("init", "-b", "main"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
@@ -87,4 +90,28 @@ test("G7: linked Git worktree edit stays in separate checkout", (t) => {
   assert.equal(readFileSync(join(root, "app.go"), "utf8"), before);
   assert.match(readFileSync(join(other, "app.go"), "utf8"), /parallel/);
   assert.equal(git("status", "--porcelain"), "");
+});
+
+test("G7: concurrent sessions can use the same workspace state without hook failures", async (t) => {
+  const { root, env } = fixture(t);
+  const sessions = ["agent-a", "agent-b"];
+  const base = (sessionId, hook_event_name) => ({ hook_event_name, session_id: sessionId, cwd: root });
+
+  const starts = await Promise.all(sessions.map((sessionId) =>
+    invoke(binary, "session-start", base(sessionId, "SessionStart"), root, { env })));
+  for (const result of starts) lifecycleMessage(result);
+
+  const calls = sessions.map((sessionId, i) => ({
+    sessionId,
+    event: { toolName: "read", input: { path: i ? "README.md" : "app.go" } },
+  }));
+  const before = await Promise.all(calls.map(({ sessionId, event }) =>
+    invoke(binary, "pre-tool", payload(event, root, sessionId), root, { env })));
+  assert.ok(before.every((result) => result.decision === "allow"), "all concurrent reads remain allowed");
+
+  await Promise.all(calls.map(({ sessionId, event }) => invoke(binary, "post-tool",
+    payload({ ...event, content: [{ type: "text", text: "read complete" }] }, root, sessionId, "after"), root, { env })));
+  const stops = await Promise.all(sessions.map((sessionId) =>
+    invoke(binary, "stop", base(sessionId, "finecode.stop"), root, { env })));
+  for (const result of stops) assert.equal(stopDecision(result), "");
 });
