@@ -220,7 +220,7 @@ O FineCode detecta automaticamente hyperlinks OSC 8, protocolos de imagem em lin
 
 As configurações têm prioridade sobre as variáveis de ambiente. Um valor não definido ou `auto` mantém a detecção automática.
 
-Force somente recursos compatíveis com todo o caminho do terminal. Sequências de escape não compatíveis podem corromper a renderização. Consulte [Variáveis de ambiente](../environment-variables.md#finecode-process-configuration) e [Configurações](settings.md) para ver as definições canônicas dos valores.
+Force somente recursos compatíveis com todo o caminho do terminal. Sequências de escape não compatíveis podem corromper a renderização. Consulte [Variáveis de ambiente](environment-variables.md#finecode-process-configuration) e [Configurações](settings.md) para ver as definições canônicas dos valores.
 
 <a id="program-status"></a>
 ## Status do programa
