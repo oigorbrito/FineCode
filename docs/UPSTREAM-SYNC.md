@@ -76,3 +76,31 @@ Triagem dos 1750 commits sem merge desse intervalo. Os commits de `apps/p4`, `ap
 - Os CHANGELOGs de `packages/mcp` e `packages/coding-agent` foram reescritos à mão no `[Unreleased]`, sem o texto original do upstream.
 - `packages/coding-agent/schemas/settings.schema.json`: o port `b178f4d37` trouxe a propriedade `radiusIntroShown`, da intro do Radius (`cc2a1db91`, não portada). Ela foi removida com `npm run generate:schemas`, porque o código deste fork não tem essa setting.
 - Os `catch {}` vazios do upstream foram substituídos por `catch (error)` com comentário e `void error`, por causa da regra de lint do repositório.
+
+## Delta incremental observado em 2026-12-30 (`295ba95efc..6549fef836`)
+
+Foram revisados os oito commits disponíveis depois do tip remoto `295ba95efc37a1096fe9aea1f6ee518447968008`. Esta análise incremental não avança o checkpoint global: a reconciliação completa do intervalo histórico anterior continua pendente.
+
+### Portados
+
+| Commit local | Upstream | Descrição |
+|---|---|---|
+| `eec9f9ac46` | `7b169fb991` (parcial) | durable: uma gravação iniciada termina mesmo após cancelamento; teste de regressão. A mudança de `packages/env/docs/semantics.md` foi excluída porque `packages/env` não existe no FineCode. |
+| `6656f0246a` | `c5896f350e` | ai: expectativa de roteamento do Copilot atualizada de Grok 4.5 para Grok 4.7. |
+
+### Não portados
+
+- `5af5d4a76c`: ajuste do teste de saída de timeout depende de `ExecutionError.exited`, que não está implementado nesta base; o teste não foi transplantado isoladamente.
+- `4595411f84`, `d5c6ac060b` e `ed3cf65fb4`: alterações de `packages/env`, ausente no FineCode.
+- `1d33deffc8` e `6549fef836`: alterações de `apps/roam`, ausente no FineCode.
+
+Os espelhos de PR correspondentes no FineCode continuam abertos porque os PRs de origem no Pi também continuam abertos. O mergeability informado pelo GitHub não substitui revisão nem testes locais.
+
+### Evidência local desta atualização
+
+- `packages/durable/test/env-node.test.ts`: 52 testes passaram e 2 foram ignorados; execução no Windows com Node 26.10.0, abaixo do mínimo declarado de 26.15.1 para a linha Node 26. O resultado é observado, mas não valida o runtime suportado.
+- `packages/ai/test/model-catalog-types.test.ts`: 3 testes passaram com o snapshot gerado local de `github-copilot.json`; SHA-256 da cópia no worktree coincide com a origem. Também executado sob Node 26.10.0.
+- `npm run build --workspace packages/durable`: terminou com código 0 sob Node 26.10.0.
+- `python scripts/harness.py`: terminou com código 0 e `LOCAL_GAPS=0`; `DORA-CI-ADAPTER` ficou `NOT_APPLICABLE` porque `docs/TESTING.md` nesta branch ainda descreve o repositório como template sem implementação. Quatro controles externos seguem `UNKNOWN_EXTERNAL`.
+- `git diff --check`: sem erros de whitespace.
+- Revalidação no runtime suportado Node 22.19.0: os dois arquivos de teste passaram (55 testes, 2 ignorados); `tsc -p packages/durable/tsconfig.build.json` terminou com código 0; `git diff --check` não encontrou erros.
