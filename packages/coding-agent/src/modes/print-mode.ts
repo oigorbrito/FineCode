@@ -9,7 +9,7 @@
 import type { AssistantMessage, ImageContent } from "@earendil-works/pi-ai";
 import type { AgentSessionRuntime } from "../core/agent-session-runtime.ts";
 import { flushRawStdout, waitForRawStdoutBackpressure, writeRawStdout } from "../core/output-guard.ts";
-import { killTrackedDetachedChildren } from "../utils/shell.ts";
+import { killTrackedProcessTrees } from "../utils/shell.ts";
 import { writeDiagnosticsToStderr } from "./diagnostics-stderr.ts";
 import { toJsonEvent } from "./json-event.ts";
 
@@ -59,7 +59,7 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 			const exitCode = signal === "SIGHUP" ? 129 : 143;
 			const handler = () => {
 				signalCount++;
-				killTrackedDetachedChildren();
+				killTrackedProcessTrees();
 				if (signalCount > 1) process.exit(exitCode);
 				void disposeRuntime().finally(() => {
 					process.exit(exitCode);
@@ -115,7 +115,8 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 					return runtimeHost.switchSession(sessionPath, switchOptions);
 				},
 				reload: async () => {
-					await session.reload();
+					await runtimeHost.reload();
+					writeDiagnosticsToStderr(runtimeHost.takeUnreportedDiagnostics());
 				},
 			},
 			onError: (err) => {
@@ -142,25 +143,27 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 			await session.prompt(message);
 		}
 
-		if (mode === "text") {
-			const state = session.state;
-			const lastMessage = state.messages[state.messages.length - 1];
+		const state = session.state;
+		const lastMessage = state.messages[state.messages.length - 1];
 
-			if (lastMessage?.role === "assistant") {
-				const assistantMsg = lastMessage as AssistantMessage;
-				if (assistantMsg.stopReason === "error" || assistantMsg.stopReason === "aborted") {
-					console.error(assistantMsg.errorMessage || `Request ${assistantMsg.stopReason}`);
-					exitCode = 1;
-				} else {
+		// JSON mode already streamed the message; only text mode writes the final text to stdout.
+		// Both modes report a failed or truncated response on stderr and with a nonzero exit code.
+		if (lastMessage?.role === "assistant") {
+			const assistantMsg = lastMessage as AssistantMessage;
+			if (assistantMsg.stopReason === "error" || assistantMsg.stopReason === "aborted") {
+				console.error(assistantMsg.errorMessage || `Request ${assistantMsg.stopReason}`);
+				exitCode = 1;
+			} else {
+				if (mode === "text") {
 					for (const content of assistantMsg.content) {
 						if (content.type === "text") {
 							writeRawStdout(`${content.text}\n`);
 						}
 					}
-					if (assistantMsg.stopReason === "length") {
-						console.error("Response was truncated: the model reached its output token limit.");
-						exitCode = 1;
-					}
+				}
+				if (assistantMsg.stopReason === "length") {
+					console.error("Response was truncated: the model reached its output token limit.");
+					exitCode = 1;
 				}
 			}
 		}

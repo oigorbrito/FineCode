@@ -1,13 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { accessSync, constants } from "node:fs";
 import { delimiter, join, win32 } from "node:path";
-import { spawn, spawnSync } from "child_process";
-import { getBinDir } from "../config.ts";
+import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "child_process";
+import { getBinDir, getWindowsJobHelperPath } from "../config.ts";
 
 export interface ShellConfig {
 	shell: string;
 	args: string[];
-	commandTransport?: "argv" | "stdin";
+	/** How the command reaches the shell: appended to `args` (default), written to stdin, or set in `SHELL_COMMAND_ENV_VAR`. */
+	commandTransport?: "argv" | "stdin" | "env";
 }
+
+/** Environment variable that carries the command when `commandTransport` is `"env"`. */
+export const SHELL_COMMAND_ENV_VAR = "PI_BASH_COMMAND";
 
 // Keep in sync with packages/durable/src/env/node.ts.
 function isLegacyWslBashPath(path: string): boolean {
@@ -23,8 +28,29 @@ function isLegacyWslBashPath(path: string): boolean {
 	return /^[a-z]:\\windows\\(?:system32|sysnative)\\bash\.exe$/.test(normalized);
 }
 
+// Keep in sync with packages/durable/src/env/node.ts.
+// Bash builds for Windows (Git Bash, MSYS2, Cygwin) parse their command line with the Cygwin
+// runtime, which silently cuts quoted arguments after about 8 KB and splits unquoted ones at
+// newlines (#12340), so `bash -c <command>` can run only part of a command. The command goes in
+// an environment variable instead, which arrives whole or not at all. The runner drops the
+// variable before the command runs so child processes do not inherit it, and fails if it is
+// missing, for callers that still append the command to `args`.
+const WINDOWS_ENV_COMMAND_RUNNER = `__pi_command=\${${SHELL_COMMAND_ENV_VAR}?pi: the command was not passed in ${SHELL_COMMAND_ENV_VAR}}; unset ${SHELL_COMMAND_ENV_VAR}; eval "$__pi_command"`;
+
 function getBashShellConfig(shell: string): ShellConfig {
-	return isLegacyWslBashPath(shell) ? { shell, args: ["-s"], commandTransport: "stdin" } : { shell, args: ["-c"] };
+	if (isLegacyWslBashPath(shell)) return { shell, args: ["-s"], commandTransport: "stdin" };
+	if (process.platform === "win32" && isWindowsBashPath(shell)) {
+		return { shell, args: ["-c", WINDOWS_ENV_COMMAND_RUNNER], commandTransport: "env" };
+	}
+	return { shell, args: ["-c"] };
+}
+
+// Other custom shells keep argv. The WindowsApps alias is a WSL launcher, which does not pass
+// Windows environment variables into Linux.
+function isWindowsBashPath(path: string): boolean {
+	const normalized = win32.normalize(path).toLowerCase();
+	const name = win32.basename(normalized);
+	return (name === "bash.exe" || name === "bash") && win32.basename(win32.dirname(normalized)) !== "windowsapps";
 }
 
 // Matches harness-v2's pathExists (packages/durable/src/env/node.ts).
@@ -76,11 +102,33 @@ function findExecutableOnPath(executable: string): string | null {
 	return null;
 }
 
+// Keep in sync with packages/durable/src/env/node.ts.
+// Git for Windows reports its POSIX shell as `<root>/usr/bin/sh.exe`.
+const GIT_FOR_WINDOWS_SHELL_SUFFIX = win32.join("usr", "bin", "sh.exe");
+
+/**
+ * Find Git Bash of the Git for Windows installation whose git.exe is on PATH. Git itself reports
+ * where it is installed (`git var GIT_SHELL_PATH`, Git 2.47+), so this works for any install
+ * directory and any PATH layout (`cmd`, `bin`, `mingw64\bin`, `ucrt64\bin`, package-manager shims).
+ * It returns `<root>\bin\bash.exe`, not the shell Git reports: that launcher sets up MSYSTEM and
+ * PATH, without which `usr\bin\bash.exe` cannot find tools like `ls`.
+ */
+function findGitBashOfGitOnPath(): string | null {
+	const git = findExecutableOnPath("git.exe");
+	if (!git) return null;
+	const result = spawnSync(git, ["var", "GIT_SHELL_PATH"], { encoding: "utf-8", timeout: 5000, windowsHide: true });
+	if (result.status !== 0) return null;
+	const gitShell = win32.normalize(result.stdout.trim());
+	if (!gitShell.toLowerCase().endsWith(`\\${GIT_FOR_WINDOWS_SHELL_SUFFIX}`)) return null;
+	const bash = win32.join(gitShell.slice(0, -GIT_FOR_WINDOWS_SHELL_SUFFIX.length), "bin", "bash.exe");
+	return shellPathExists(bash) ? bash : null;
+}
+
 /**
  * Resolve shell configuration based on platform and an optional explicit shell path.
  * Resolution order:
  * 1. User-specified shellPath
- * 2. On Windows: Git Bash in known locations, then bash on PATH
+ * 2. On Windows: Git Bash in known locations, then Git Bash of git on PATH, then bash on PATH
  * 3. On Unix: /bin/bash, then bash on PATH, then fallback to sh
  */
 export function getShellConfig(customShellPath?: string): ShellConfig {
@@ -110,7 +158,14 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 			}
 		}
 
-		// 3. Fallback: search bash.exe on PATH (Cygwin, MSYS2, WSL, etc.)
+		// 3. Git Bash installed elsewhere, found through git on PATH. This must precede the generic
+		// bash.exe lookup, which usually finds the WSL launcher in System32 first.
+		const gitBash = findGitBashOfGitOnPath();
+		if (gitBash) {
+			return getBashShellConfig(gitBash);
+		}
+
+		// 4. Fallback: search bash.exe on PATH (Cygwin, MSYS2, WSL, etc.)
 		const bashOnPath = findExecutableOnPath("bash.exe");
 		if (bashOnPath) {
 			return getBashShellConfig(bashOnPath);
@@ -121,7 +176,8 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 				`  1. Install Git for Windows: https://git-scm.com/download/win\n` +
 				`  2. Add your bash to PATH (Cygwin, MSYS2, etc.)\n` +
 				"  3. Set shellPath in settings.json\n\n" +
-				`Searched Git Bash in:\n${paths.map((p) => `  ${p}`).join("\n")}`,
+				`Searched Git Bash in:\n${paths.map((p) => `  ${p}`).join("\n")}\n` +
+				"  the Git for Windows installation of git.exe on PATH",
 		);
 	}
 
@@ -193,39 +249,112 @@ export function sanitizeBinaryOutput(str: string): string {
 	return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFF9-\uFFFB]/g, "");
 }
 
+/** A spawned command whose processes, including ones it started in the background, can be killed as one unit. */
+export interface ProcessTree {
+	readonly child: ChildProcess;
+	/** Kill the command and every process it started; also works after the command itself exited. */
+	kill(): void;
+}
+
 /**
- * Detached child processes must be tracked so they can be killed on parent
- * shutdown signals (SIGHUP/SIGTERM).
+ * Spawn a command as a process tree: on Unix in a new process group, on Windows in a named job object.
+ *
+ * Windows has no process groups, and `taskkill /T` finds descendants through their parent pid. Once the shell
+ * exits, a background process it started has no living parent and cannot be found: in
+ * `(while true; do echo tick; sleep 1; done) & exit 1`, killing the shell's pid leaves the loop writing to
+ * pi's pipes (#11613). pi-job.exe starts the command in a job object, which every descendant joins and cannot
+ * leave, and `kill()` terminates the job by name. Without a usable helper, the taskkill path remains. A missing
+ * command also takes it, so it fails with Node's spawn error (ENOENT) instead of an exit code.
  */
-const trackedDetachedChildPids = new Set<number>();
-
-export function trackDetachedChildPid(pid: number): void {
-	trackedDetachedChildPids.add(pid);
-}
-
-export function untrackDetachedChildPid(pid: number): void {
-	trackedDetachedChildPids.delete(pid);
-}
-
-/** Kill every tracked shell process tree. On Windows this blocks until taskkill finishes. */
-export function killTrackedDetachedChildren(): void {
-	if (trackedDetachedChildPids.size === 0) return;
-	if (process.platform === "win32") {
-		// Callers exit right after this. Exiting kills the shell (libuv's job object), and taskkill /T
-		// then no longer finds the shell's descendants, so wait for taskkill. windowsHide gives it its own
-		// console, so a console close (SIGHUP) does not end it too.
-		const pidArgs = [...trackedDetachedChildPids].flatMap((pid) => ["/PID", String(pid)]);
-		spawnSync(getTaskkillPath(), ["/F", "/T", ...pidArgs], {
-			stdio: "ignore",
-			timeout: 2000,
-			windowsHide: true,
-		});
-	} else {
-		for (const pid of trackedDetachedChildPids) {
-			killProcessTree(pid);
-		}
+export function spawnProcessTree(command: string, args: string[], options: SpawnOptions): ProcessTree {
+	const helper = process.platform === "win32" ? getUsableWindowsJobHelper() : undefined;
+	if (helper && shellPathExists(command)) {
+		const jobName = `pi-${process.pid}-${randomUUID()}`;
+		const child = spawn(helper, ["run", jobName, command, ...args], options);
+		return {
+			child,
+			kill: () => {
+				// taskkill /T on pi-job reaches the command while pi-job runs, also when pi-job could not put it in
+				// a job, and kills pi-job before it created one. `terminate` reaches processes left in the job after
+				// the command exited.
+				killRunningProcessTree(child);
+				spawnCleanup(helper, ["terminate", jobName]);
+			},
+		};
 	}
-	trackedDetachedChildPids.clear();
+	if (process.platform === "win32") {
+		const child = spawn(command, args, options);
+		return { child, kill: () => killRunningProcessTree(child) };
+	}
+	// The process group outlives its leader: killing it after the shell exited still reaches background processes.
+	const child = spawn(command, args, { ...options, detached: true });
+	return {
+		child,
+		kill: () => {
+			if (child.pid) killProcessTree(child.pid);
+		},
+	};
+}
+
+/**
+ * `taskkill /T` on a Windows child that has not exited. Windows reuses pids quickly, so after the child exited its pid
+ * may name an unrelated process, whose tree taskkill would kill.
+ */
+function killRunningProcessTree(child: ChildProcess): void {
+	if (child.pid && child.exitCode === null && child.signalCode === null) killProcessTree(child.pid);
+}
+
+let windowsJobHelper: string | null | undefined;
+
+/**
+ * pi-job.exe if it can run here, checked once per process. Security software can quarantine it or block it from
+ * running; commands then run as before job objects instead of failing.
+ */
+function getUsableWindowsJobHelper(): string | undefined {
+	if (windowsJobHelper === undefined) {
+		const helper = getWindowsJobHelperPath();
+		// `terminate` of a job that does not exist exits with 1 and changes nothing.
+		const probe = shellPathExists(helper)
+			? spawnSync(helper, ["terminate", `pi-probe-${process.pid}`], {
+					stdio: "ignore",
+					timeout: 5000,
+					windowsHide: true,
+				})
+			: undefined;
+		windowsJobHelper = probe && !probe.error && probe.status === 1 ? helper : null;
+	}
+	return windowsJobHelper ?? undefined;
+}
+
+/**
+ * Process trees of running commands, killed on parent shutdown signals (SIGHUP/SIGTERM).
+ */
+const trackedProcessTrees = new Set<ProcessTree>();
+
+export function trackProcessTree(tree: ProcessTree): void {
+	trackedProcessTrees.add(tree);
+}
+
+export function untrackProcessTree(tree: ProcessTree): void {
+	trackedProcessTrees.delete(tree);
+}
+
+export function killTrackedProcessTrees(): void {
+	for (const tree of trackedProcessTrees) {
+		tree.kill();
+	}
+	trackedProcessTrees.clear();
+}
+
+/** Start a cleanup command that outlives pi (detached) and whose failure is ignored. */
+function spawnCleanup(command: string, args: string[]): void {
+	try {
+		const child = spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true });
+		// A failed spawn emits "error" asynchronously; consume it to avoid crashing Node.
+		child.once("error", () => {});
+	} catch {
+		// Ignore errors if the cleanup command cannot start.
+	}
 }
 
 // Use the trusted System32 executable so cleanup does not depend on PATH.
@@ -238,17 +367,7 @@ function getTaskkillPath(): string {
  */
 export function killProcessTree(pid: number): void {
 	if (process.platform === "win32") {
-		try {
-			const child = spawn(getTaskkillPath(), ["/F", "/T", "/PID", String(pid)], {
-				stdio: "ignore",
-				detached: true,
-				windowsHide: true,
-			});
-			// A failed spawn emits "error" asynchronously; consume it to avoid crashing Node.
-			child.once("error", () => {});
-		} catch {
-			// Ignore errors if taskkill fails.
-		}
+		spawnCleanup(getTaskkillPath(), ["/F", "/T", "/PID", String(pid)]);
 	} else {
 		if (process.platform === "darwin") {
 			// macOS signals group members individually after releasing the group lock. A killed
