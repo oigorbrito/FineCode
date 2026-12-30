@@ -4,6 +4,8 @@
 
 ### Breaking Changes
 
+- Node.js 25 is no longer accepted: it reached end of life on 2026-06-01. Node.js 26 below 26.15.1 is refused: CVE-2026-143945, a critical JSON.parse vulnerability fixed in 26.15.1. Node.js 22 and 24 are not affected and remain supported.
+
 - Removed the `thinkingFormat: \`"ant-ling"\`` compat value. Use `thinkingFormat: \`"deepseek"\`` for Ant Ling models ([#10943](https://github.com/earendil-works/pi/pull/10943) by [@lvisei](https://github.com/lvisei))
 
 ### Added

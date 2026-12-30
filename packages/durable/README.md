@@ -778,7 +778,7 @@ const Guard = defineExtension({
 
 To limit a hook to some conversations, select its extension only there, for example with `configure({ extensions: { add: [Guard] } })`.
 
-Hooks read committed documents (`api.snapshot()`) and the conversation's raw history (`api.entry()`, `api.entries()`), which compaction never changes.
+Hooks read committed documents (`api.snapshot()`), the agent resolved for the current task phase (`api.agent(context)`), and the conversation's raw history (`api.entry()`, `api.entries()`), which compaction never changes.
 
 ### Gates before a tool runs
 
