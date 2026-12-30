@@ -685,13 +685,14 @@ describe("GitHub Copilot OAuth device flow", () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(0);
 		let serverIntervalMs = 5000;
-		let lastServerPollTime = 0;
+		let lastServerPollTime: number | undefined;
 		let slowDownResponses = 0;
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (input: unknown): Promise<Response> => {
 				const url = getUrl(input);
 				if (url.endsWith("/login/device/code")) {
+					lastServerPollTime = Date.now() / 1.1;
 					return jsonResponse({
 						device_code: "device-code",
 						user_code: "ABCD-EFGH",
@@ -702,8 +703,9 @@ describe("GitHub Copilot OAuth device flow", () => {
 				}
 				if (url.endsWith("/login/oauth/access_token")) {
 					const serverTime = Date.now() / 1.1;
-					const elapsed = serverTime - lastServerPollTime;
+					const elapsed = serverTime - (lastServerPollTime ?? serverTime);
 					lastServerPollTime = serverTime;
+
 					if (elapsed < serverIntervalMs) {
 						serverIntervalMs += 5000;
 						slowDownResponses++;
@@ -728,7 +730,12 @@ describe("GitHub Copilot OAuth device flow", () => {
 			notify: () => {},
 		});
 		const outcome = loginPromise.catch((error: unknown) => error);
-		await vi.runAllTimersAsync();
+		let settled = false;
+		const markSettled = () => {
+			settled = true;
+		};
+		loginPromise.then(markSettled, markSettled);
+		while (!settled) await vi.advanceTimersByTimeAsync(1000);
 		const credential = await outcome;
 		expect(credential).toMatchObject({ type: "oauth", access: testCopilotAccessToken, refresh: "ghu_refresh_token" });
 		expect(await store.read("github-copilot")).toEqual(credential);
