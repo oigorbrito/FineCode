@@ -33,12 +33,12 @@ Em `/tree`, selecione uma mensagem do usuário para devolver seu texto ao editor
 
 Ao sair de um ramo, o FineCode pode resumi-lo e anexar o resumo ao ramo em que você entrou. Isso preserva o trabalho relevante do caminho abandonado sem incluir todas as mensagens dele.
 
-Para ver a árvore persistida e os tipos de entrada, consulte [Formato de sessão](../session-format.md).
+Para ver a árvore persistida e os tipos de entrada, consulte [Formato de sessão](session-format.md).
 
 <a id="manage-conversation-context"></a>
 ## Gerencie o contexto da conversa
 
-O modelo recebe o ramo ativo, não todos os ramos do arquivo da sessão. O FineCode combina esse histórico com o prompt de sistema, os arquivos de contexto descobertos, as ferramentas disponíveis e as descrições das skills carregadas. [Como o FineCode funciona](../how-pi-works.md#context) explica como essas entradas são reunidas.
+O modelo recebe o ramo ativo, não todos os ramos do arquivo da sessão. O FineCode combina esse histórico com o prompt de sistema, os arquivos de contexto descobertos, as ferramentas disponíveis e as descrições das skills carregadas. [Como o FineCode funciona](how-pi-works.md#context) explica como essas entradas são reunidas.
 
 O rodapé mostra o uso atual de contexto. Quando o contexto ativo se aproxima do limite do modelo, normalmente o FineCode compacta automaticamente o histórico mais antigo. A compactação adiciona um resumo e mantém as mensagens recentes. Ela não exclui as entradas originais da sessão.
 
@@ -46,7 +46,7 @@ Execute `/compact` para compactar manualmente. Você pode acrescentar instruçõ
 
 A compactação pode falhar se o provedor estiver indisponível ou não puder aceitar a solicitação de resumo. Corrija o problema do provedor e execute `/compact` novamente. Desativar a compactação automática não desativa o comando manual.
 
-Consulte a [Referência de compactação](../compaction.md) para conhecer limites, trechos preservados, comportamento dos resumos de ramificação e hooks de extensão.
+Consulte a [Referência de compactação](compaction.md) para conhecer limites, trechos preservados, comportamento dos resumos de ramificação e hooks de extensão.
 
 ## Controle o armazenamento das sessões
 

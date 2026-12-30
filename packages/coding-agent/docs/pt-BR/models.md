@@ -146,7 +146,7 @@ Modelos classificadores não conversam. Eles respondem a perguntas tipadas sobre
 
 Modelos de chat em um roteador [llama.cpp](llama-cpp.md#classification) também aparecem como modelos classificadores.
 
-A API Decisions da OpenAI exige uma chave de API. Credenciais de login do ChatGPT não funcionam nela. Por isso, `gpt-6-luna` não aparece como disponível quando `openai` está autenticado pelo `/login`, mesmo que `OPENAI_API_KEY` esteja definida; encerre a sessão de `openai` para usar a chave. O GPT-6 Luna também avalia imagens passadas em `images` (consulte [Codemode](../codemode.md#classify)); outros modelos classificadores retornam um erro para elas. A API rejeita entradas acima de 922 mil tokens, mas solicitações que levam mais de cerca de cinco segundos — atualmente, acima de aproximadamente 600 mil tokens de entrada — falham com timeout no gateway.
+A API Decisions da OpenAI exige uma chave de API. Credenciais de login do ChatGPT não funcionam nela. Por isso, `gpt-6-luna` não aparece como disponível quando `openai` está autenticado pelo `/login`, mesmo que `OPENAI_API_KEY` esteja definida; encerre a sessão de `openai` para usar a chave. O GPT-6 Luna também avalia imagens passadas em `images` (consulte [Codemode](codemode.md#classify)); outros modelos classificadores retornam um erro para elas. A API rejeita entradas acima de 922 mil tokens, mas solicitações que levam mais de cerca de cinco segundos — atualmente, acima de aproximadamente 600 mil tokens de entrada — falham com timeout no gateway.
 
 Modelos classificadores não aparecem em `/model`. O acesso é feito pela ferramenta [`codemode`](cli.md#enable-codemode), desativada por padrão, a menos que um servidor MCP a habilite. Ative-a com `"defaultTools": ["+codemode"]` em [configurações](settings.md#tools). Os scripts listam então os modelos classificadores com `models.getAvailableOfType("classifier")` e os chamam com `models.classify(model, { state, questions })`:
 
@@ -165,7 +165,7 @@ const result = await models.classify(jev, {
 return result.answers;
 ```
 
-[Codemode](../codemode.md#classify) descreve os tipos de perguntas e respostas.
+[Codemode](codemode.md#classify) descreve os tipos de perguntas e respostas.
 
 Quando o serviço informa contagens de tokens, como fazem todos os serviços System One, `result.usage` inclui essas contagens e o custo. O FineCode adiciona ao resultado da ferramenta `codemode` o uso das chamadas classificadoras feitas pelo script, contabilizando-o no custo da sessão mostrado no rodapé e em `/session`. O custo usa o preço do modelo no catálogo; modelos sem preço, como o `jev-latest` direto da TypeSafe, exibem os tokens sem custo.
 
@@ -187,7 +187,7 @@ if (result.stopReason !== "stop") return result.errorMessage;
 for (const block of result.output) if (block.type === "image") image(block);
 ```
 
-`input` também pode conter blocos `{ type: "image", data, mimeType }` para editar imagens ou usá-las como referência. O FineCode adiciona ao resultado da ferramenta `codemode` o uso das chamadas de geração de imagens feitas pelo script, assim como faz com as chamadas classificadoras. As imagens geradas não são salvas em disco. [Codemode](../codemode.md#generate-images) descreve a API completa.
+`input` também pode conter blocos `{ type: "image", data, mimeType }` para editar imagens ou usá-las como referência. O FineCode adiciona ao resultado da ferramenta `codemode` o uso das chamadas de geração de imagens feitas pelo script, assim como faz com as chamadas classificadoras. As imagens geradas não são salvas em disco. [Codemode](codemode.md#generate-images) descreve a API completa.
 
 Extensões geram imagens com `ctx.modelRegistry.generateImages()`, sem codemode.
 
