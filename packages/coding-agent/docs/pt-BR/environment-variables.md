@@ -86,7 +86,6 @@ Estas variáveis são lidas pelo FineCode. Nomes legados `PI_*` continuam aceito
 | `PI_PACKAGE_DIR` | Substitui o diretório de pacotes; útil para caminhos do Nix/Guix store |
 | `PI_OFFLINE` | Desativa atividades automáticas de rede, inclusive a atualização do catálogo de modelos |
 | `PI_SKIP_VERSION_CHECK` | Desativa a verificação automática da versão mais recente do pacote |
-| `PI_TELEMETRY` | Substitui a telemetria e os cabeçalhos de atribuição de provedores. O FineCode não envia relatórios de instalação/atualização ao Pi upstream; a atribuição de provedor identifica o FineCode e esta opção controla cabeçalhos específicos: `1`/`true`/`yes` ou `0`/`false`/`no` |
 | `PI_CACHE_RETENTION` | Defina como `long` para retenção prolongada de cache de prompt do provedor, quando houver suporte |
 | `PI_SHARE_VIEWER_URL` | Substitui o URL base do visualizador usado por `/share`; o padrão é o visualizador do Pi upstream em `https://pi.dev/session/` |
 | `PI_RADIUS_GATEWAY` | Substitui a origem do gateway Radius usada nos envios de `/bug` |
