@@ -59,4 +59,4 @@ Revise uma sessão antes de exportá-la ou compartilhá-la. Ela pode conter prom
 - Cada modelo de prompt fica disponível com o nome do próprio modelo.
 - Skills ficam disponíveis como `/skill:name` quando os comandos de skills estão habilitados.
 
-Execute `/reload` depois de adicionar ou alterar um recurso que registre comandos. Consulte [Extensões](extensions.md), [Modelos de prompt](../prompt-templates.md) e [Skills](skills.md) para conhecer as regras de carregamento e nomenclatura.
+Execute `/reload` depois de adicionar ou alterar um recurso que registre comandos. Consulte [Extensões](extensions.md), [Modelos de prompt](prompt-templates.md) e [Skills](skills.md) para conhecer as regras de carregamento e nomenclatura.
