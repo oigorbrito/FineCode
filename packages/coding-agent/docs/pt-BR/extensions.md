@@ -37,7 +37,7 @@ Inicie o FineCode e execute `/hello`. Durante o desenvolvimento, carregue um arq
 finecode --extension ./hello.ts
 ```
 
-O FineCode usa `jiti`, portanto extensões TypeScript locais não precisam de uma etapa de compilação separada. Use [Pacotes FineCode](../packages.md) para distribuir extensões e dependências.
+O FineCode usa `jiti`, portanto extensões TypeScript locais não precisam de uma etapa de compilação separada. Use [Pacotes FineCode](packages.md) para distribuir extensões e dependências.
 
 <a id="extension-locations"></a>
 <a id="available-imports"></a>
@@ -184,7 +184,7 @@ O FineCode registra o prompt inicial e o conjunto de ferramentas na primeira men
 <a id="mcp-servers"></a>
 ### Servidores MCP
 
-`pi.registerMcpServer(name, config)` adiciona um servidor MCP à sessão atual. `config` tem o mesmo formato de uma entrada `mcpServers` em [`mcp.json`](../mcp.md): `command`, `args`, `env` e `cwd` para servidores stdio; `url`, `headers` e `oauth` para servidores HTTP; além de `exposure`, `toolExposure`, `description`, `enabled` e `timeout`.
+`pi.registerMcpServer(name, config)` adiciona um servidor MCP à sessão atual. `config` tem o mesmo formato de uma entrada `mcpServers` em [`mcp.json`](mcp.md): `command`, `args`, `env` e `cwd` para servidores stdio; `url`, `headers` e `oauth` para servidores HTTP; além de `exposure`, `toolExposure`, `description`, `enabled` e `timeout`.
 
 ```typescript
 pi.registerMcpServer("jira", { url: "https://mcp.example.com/jira", exposure: "codemode" });
@@ -193,7 +193,7 @@ pi.unregisterMcpServer("jira");
 
 Servidores registrados durante o carregamento da extensão se conectam quando a sessão começa, junto aos servidores de `mcp.json`; servidores registrados depois se conectam imediatamente, e `pi.unregisterMcpServer()` encerra a conexão e torna inacessíveis as ferramentas do servidor. Os registros não são salvos: registre-os novamente em cada carregamento, por exemplo, com base nas configurações próprias da extensão. Um servidor em `mcp.json` com o mesmo nome tem prioridade, e `/mcp` mostra a substituição. Registrar novamente o mesmo nome substitui o registro anterior da extensão; nomes registrados por outra extensão, nomes inválidos e configurações inválidas geram erro.
 
-O suporte MCP integrado conecta servidores registrados. Se nada fizer isso porque outra extensão o substituiu (consulte [MCP](../mcp.md#replace-the-built-in-mcp-support)), cada registro é informado como erro de extensão. Outras extensões MCP também podem conectar servidores registrados: leia-os com `pi.getMcpServers()` em `session_start` e trate o evento `mcp_servers_change` para alterações posteriores.
+O suporte MCP integrado conecta servidores registrados. Se nada fizer isso porque outra extensão o substituiu (consulte [MCP](mcp.md#replace-the-built-in-mcp-support)), cada registro é informado como erro de extensão. Outras extensões MCP também podem conectar servidores registrados: leia-os com `pi.getMcpServers()` em `session_start` e trate o evento `mcp_servers_change` para alterações posteriores.
 
 <a id="extensioncontext"></a>
 <a id="extensioncommandcontext"></a>
@@ -231,9 +231,9 @@ Reconstrua estado sensível ao ramo a partir de `ctx.sessionManager.getBranch()`
 <a id="ui-and-modes"></a>
 ### Interface e modos
 
-`ctx.ui` oferece diálogos, notificações, texto de status, widgets, títulos, acesso ao editor e componentes personalizados. Use `ctx.ui.custom()` somente quando a interação precisar de renderização, entrada, foco, layout ou ciclo de vida próprios. Consulte [Interface de terminal](../tui.md) para orientações sobre componentes, foco, sobreposições, temas e desempenho.
+`ctx.ui` oferece diálogos, notificações, texto de status, widgets, títulos, acesso ao editor e componentes personalizados. Use `ctx.ui.custom()` somente quando a interação precisar de renderização, entrada, foco, layout ou ciclo de vida próprios. Consulte [Interface de terminal](tui.md) para orientações sobre componentes, foco, sobreposições, temas e desempenho.
 
-Extensões são carregadas nos modos interativo, RPC, JSON e print. O modo interativo oferece a interface de terminal completa. O RPC pode encaminhar diálogos e notificações compatíveis pelo [protocolo de interface de extensões RPC](../rpc-extension-ui.md), mas não componentes de terminal personalizados; os modos JSON e print não têm interface. Restrinja comportamentos exclusivos do terminal com `ctx.mode === "tui"` e use `ctx.hasUI` para interações compatíveis com clientes interativos e RPC.
+Extensões são carregadas nos modos interativo, RPC, JSON e print. O modo interativo oferece a interface de terminal completa. O RPC pode encaminhar diálogos e notificações compatíveis pelo [protocolo de interface de extensões RPC](rpc-extension-ui.md), mas não componentes de terminal personalizados; os modos JSON e print não têm interface. Restrinja comportamentos exclusivos do terminal com `ctx.mode === "tui"` e use `ctx.hasUI` para interações compatíveis com clientes interativos e RPC.
 
 Mantenha o comportamento das ferramentas e dos eventos independente da renderização para que modos não interativos continuem funcionais.
 
@@ -253,4 +253,4 @@ Libere os recursos em `session_shutdown`, mesmo que a operação normal já tenh
 
 Os [exemplos de extensões](../../examples/extensions/) validados abrangem ferramentas, eventos de ciclo de vida, comandos, sinalizadores, atalhos, estado, renderização, provedores, OAuth, execução remota e componentes de terminal. Comece pelo menor exemplo que corresponda ao seu ponto de integração.
 
-Use [Provedores personalizados](custom-provider.md) para integrações com serviços de modelos, [Interface de terminal](../tui.md) para componentes personalizados e [Pacotes FineCode](../packages.md) para instalar ou distribuir extensões junto a outros recursos.
+Use [Provedores personalizados](custom-provider.md) para integrações com serviços de modelos, [Interface de terminal](tui.md) para componentes personalizados e [Pacotes FineCode](packages.md) para instalar ou distribuir extensões junto a outros recursos.

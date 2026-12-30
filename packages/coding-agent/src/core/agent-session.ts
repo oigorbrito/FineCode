@@ -617,6 +617,7 @@ export class AgentSession {
 	private async _getSummarizationRequestAuth(
 		selectedModel: Model<any>,
 		signal?: AbortSignal,
+		selectedThinkingLevel: ThinkingLevel = this.thinkingLevel,
 	): Promise<{
 		model: Model<any>;
 		apiKey?: string;
@@ -628,10 +629,10 @@ export class AgentSession {
 		const { model, thinkingLevel } = isVirtualModel(selectedModel)
 			? await this._modelRuntime.resolveModel(selectedModel, convertToLlm(this.messages), {
 					reason: "direct",
-					thinkingLevel: this.thinkingLevel,
+					thinkingLevel: selectedThinkingLevel,
 					signal,
 				})
-			: { model: selectedModel, thinkingLevel: this.thinkingLevel };
+			: { model: selectedModel, thinkingLevel: selectedThinkingLevel };
 		if (this.agent.streamFunction === streamSimple) {
 			return { ...(await this._getRequiredRequestAuth(model, signal)), thinkingLevel };
 		}
@@ -654,6 +655,36 @@ export class AgentSession {
 			if (signal?.aborted) throw error;
 			return { model, thinkingLevel };
 		}
+	}
+
+	private _getSummarizationModel(
+		settings: { provider?: string; model?: string; thinkingLevel?: ThinkingLevel },
+		fallbackModel: Model<any> | undefined,
+		settingsKey: "compaction" | "branchSummary",
+	): { model: Model<any>; thinkingLevel: ThinkingLevel } {
+		const hasModelOverride = settings.provider !== undefined || settings.model !== undefined;
+		const provider = settings.provider ?? fallbackModel?.provider;
+		const modelId = settings.model ?? fallbackModel?.id;
+		if (!provider || !modelId) {
+			if (hasModelOverride) {
+				throw new Error(
+					`Unable to resolve summarization model. Check ${settingsKey}.provider and ${settingsKey}.model in your settings.`,
+				);
+			}
+			throw new Error(formatNoModelSelectedMessage());
+		}
+
+		const model = hasModelOverride ? this._modelRuntime.getModel(provider, modelId) : fallbackModel;
+		if (!model) {
+			throw new Error(
+				`Summarization model not found: ${provider}/${modelId}. Check ${settingsKey}.provider and ${settingsKey}.model in your settings.`,
+			);
+		}
+
+		return {
+			model,
+			thinkingLevel: clampThinkingLevel(model, settings.thinkingLevel ?? this.thinkingLevel),
+		};
 	}
 
 	/**
@@ -2229,7 +2260,36 @@ export class AgentSession {
 		} finally {
 			this._promptPreflightCount--;
 		}
-		if (trigger) await this._startRun(trigger, () => preflightResult?.("started"));
+		if (trigger) {
+			// A concurrent prompt that reached an idle session in the same tick may have started a run
+			// during the async preparation gap (#12186). If a run started meanwhile, queue according to
+			// streamingBehavior instead of throwing.
+			if (this.isStreaming) {
+				if (trigger.messageType === "user") {
+					await this._queuePromptMessage(trigger.prompt, trigger.images, options?.streamingBehavior);
+					preflightResult?.("queued");
+					return;
+				}
+			}
+			await this._startRun(trigger, () => preflightResult?.("started"));
+		}
+	}
+
+	private async _queuePromptMessage(
+		text: string,
+		images: ImageContent[] | undefined,
+		streamingBehavior?: "steer" | "followUp",
+	): Promise<void> {
+		if (!streamingBehavior) {
+			throw new Error(
+				"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+			);
+		}
+		if (streamingBehavior === "followUp") {
+			await this._queueFollowUp(text, images);
+		} else {
+			await this._queueSteer(text, images);
+		}
 	}
 
 	/**
@@ -2262,16 +2322,7 @@ export class AgentSession {
 
 		// If streaming, queue via steer() or followUp() based on option
 		if (this.isStreaming) {
-			if (!options?.streamingBehavior) {
-				throw new Error(
-					"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
-				);
-			}
-			if (options.streamingBehavior === "followUp") {
-				await this._queueFollowUp(expandedText, currentImages);
-			} else {
-				await this._queueSteer(expandedText, currentImages);
-			}
+			await this._queuePromptMessage(expandedText, currentImages, options?.streamingBehavior);
 			preflightResult?.("queued");
 			return undefined;
 		}
@@ -2930,13 +2981,15 @@ export class AgentSession {
 	/** Generate Pi's built-in compaction summary for manual and automatic compaction. */
 	private async _runDefaultCompaction(
 		preparation: CompactionPreparation,
-		model: Model<any>,
+		model: Model<any> | undefined,
 		customInstructions: string | undefined,
 		signal: AbortSignal,
 		reason: "manual" | "threshold" | "overflow",
+		settings: { provider?: string; model?: string; thinkingLevel?: ThinkingLevel },
 	): Promise<CompactionResult> {
 		// Resolve the request only when Pi summarizes itself: routing may call models or fail.
-		const request = await this._getSummarizationRequestAuth(model, signal);
+		const summaryConfig = this._getSummarizationModel(settings, model, "compaction");
+		const request = await this._getSummarizationRequestAuth(summaryConfig.model, signal, summaryConfig.thinkingLevel);
 		return compact(
 			preparation,
 			request.model,
@@ -2982,11 +3035,9 @@ export class AgentSession {
 
 		try {
 			const model = this.model;
-			if (!model) {
-				throw new Error(formatNoModelSelectedMessage());
-			}
-
 			const settings = this.settingsManager.getCompactionSettings(model);
+			// Report invalid model settings before preparation errors or extension hooks.
+			this._getSummarizationModel(settings, model, "compaction");
 			const pathEntries = this.sessionManager.getBranch();
 
 			const preparation = prepareCompaction(pathEntries, settings);
@@ -3044,6 +3095,7 @@ export class AgentSession {
 					customInstructions,
 					this._compactionAbortController.signal,
 					"manual",
+					settings,
 				);
 				summary = result.summary;
 				firstKeptEntryId = result.firstKeptEntryId;
@@ -3167,10 +3219,13 @@ export class AgentSession {
 		// This handles the case where user switched from a smaller-context model (e.g. opus)
 		// to a larger-context model (e.g. codex) - the overflow error from the old model
 		// shouldn't trigger compaction for the new model. Under a virtual selection, the
-		// physical model that produced the message supplies the limits.
+		// physical model that produced the message supplies the limits. If no context window
+		// is known (contextWindow <= 0), skip compaction checks.
 		const messageModel = this._modelForMessage(assistantMessage);
 		const sameModel = messageModel !== undefined;
-		const contextWindow = (messageModel ?? this.model)?.contextWindow ?? 0;
+		const limitsModel = messageModel ?? this._limitsModel() ?? this.model;
+		const contextWindow = limitsModel?.contextWindow ?? 0;
+		if (contextWindow <= 0) return false;
 
 		// Skip compaction checks if this assistant message is older than the latest
 		// compaction boundary. This prevents a stale pre-compaction usage/error
@@ -3311,7 +3366,7 @@ export class AgentSession {
 		let cancelledByExtension = false;
 
 		try {
-			if (!model) {
+			if (!model && settings.provider === undefined && settings.model === undefined) {
 				return false;
 			}
 
@@ -3373,6 +3428,7 @@ export class AgentSession {
 					undefined,
 					abortController.signal,
 					reason,
+					settings,
 				);
 				summary = compactResult.summary;
 				firstKeptEntryId = compactResult.firstKeptEntryId;
@@ -4107,6 +4163,7 @@ export class AgentSession {
 			cancelled: result.cancelled,
 			truncated: result.truncated,
 			fullOutputPath: result.fullOutputPath,
+			...(result.fullOutputError === undefined ? {} : { fullOutputError: result.fullOutputError }),
 			timestamp: Date.now(),
 			excludeFromContext: options?.excludeFromContext,
 		};
@@ -4203,8 +4260,15 @@ export class AgentSession {
 			return { cancelled: false };
 		}
 
+		const branchSummarySettings = this.settingsManager.getBranchSummarySettings();
+
 		// Model required for summarization
-		if (options.summarize && !this.model) {
+		if (
+			options.summarize &&
+			!this.model &&
+			branchSummarySettings.provider === undefined &&
+			branchSummarySettings.model === undefined
+		) {
 			throw new Error("No model available for summarization");
 		}
 
@@ -4279,9 +4343,13 @@ export class AgentSession {
 			let summaryUsage: Usage | undefined;
 			if (options.summarize && entriesToSummarize.length > 0 && !extensionSummary) {
 				const signal = abortController.signal;
-				const branchSummarySettings = this.settingsManager.getBranchSummarySettings();
+				const { model, thinkingLevel } = this._getSummarizationModel(
+					branchSummarySettings,
+					this.model,
+					"branchSummary",
+				);
 				const result = await generateBranchSummary(entriesToSummarize, {
-					...(await this._getSummarizationRequestAuth(this.model!, signal)),
+					...(await this._getSummarizationRequestAuth(model, signal, thinkingLevel)),
 					signal,
 					customInstructions,
 					replaceInstructions,
