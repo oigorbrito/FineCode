@@ -62,10 +62,13 @@ const SPECIAL = /[\\|]/;
 
 /** Joins key parts with `|`, each escaped (`\\` and `|`), so two different part lists never join to one key. */
 export function joinKey(parts: readonly string[]): string {
-	// Most parts have nothing to escape: no copy for them.
-	return parts
-		.map((part) => (SPECIAL.test(part) ? part.replaceAll("\\", "\\\\").replaceAll("|", "\\|") : part))
-		.join("|");
+	// Each part read once, escaped only when it has something to escape (no closure mapped over the list).
+	const read: string[] = new Array(parts.length);
+	for (let index = 0; index < parts.length; index++) {
+		const part = parts[index]!;
+		read[index] = SPECIAL.test(part) ? part.replaceAll("\\", "\\\\").replaceAll("|", "\\|") : part;
+	}
+	return read.join("|");
 }
 
 type SchemaNode = { readonly [keyword: string]: JsonValue };

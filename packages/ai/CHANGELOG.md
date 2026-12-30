@@ -29,6 +29,14 @@
 - Fixed Google Generative AI and Vertex prompt blocks being reported as retryable missing-finish errors. Block errors now include the reason and safety ratings, while genuinely incomplete streams report the received chunk count ([#12330](https://github.com/earendil-works/pi/issues/12330))
 - Fixed HTTP 400 after tool calls without text on Cloudflare Workers AI's GPT-OSS 120B and 20B, Granite 4.0 H Micro, and Llama 3.3 70B Instruct FP8 Fast. Pi now sends an empty string instead of `null` for those assistant messages ([#12194](https://github.com/earendil-works/pi/issues/12194))
 - Fixed HTTP 400 for non-strict Anthropic tools with Draft 7 tuples by preserving their declared `$schema` ([#12212](https://github.com/earendil-works/pi/issues/12212))
+- Retry Bedrock "Throttling error:" token throttles.
+- Retry native Google `MALFORMED_RESPONSE` stops; `MALFORMED_FUNCTION_CALL` and `SAFETY` are not retried.
+- Retry "upstream SSE stream failed" gateway errors.
+- Keep URL-safe base64 Google thought signatures on replay.
+- Detect the OpenCode Go body size limit as a context overflow.
+- Close browser spare connections when the OAuth callback server closes, so a later login on the same port receives its callback.
+- Reject a custom `fetch` in the Amazon Bedrock adapter instead of ignoring it.
+- Type the Google tool schema walkers as JSON values (no runtime change).
 
 ## [1.6.0] - 2026-11-20
 
