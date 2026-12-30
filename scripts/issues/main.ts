@@ -1,33 +1,18 @@
-// Upstream activity: sync issues and PRs locally, triage new issues, and serve the review UI.
+// Upstream activity: sync upstream issues and pull requests locally, and serve the PR review UI.
 // See README.md.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { Corpus, issueStatus, type PullRequestDecisionStatus, REPO } from "./github.ts";
-import { PRIORITIES, type Priority, Triage } from "./triage.ts";
+import { Corpus, type PullRequestDecisionStatus, REPO } from "./github.ts";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.TRIAGE_DATA ?? join(scriptDir, "data");
 mkdirSync(dataDir, { recursive: true });
-const [provider = "openai-codex", modelId = "gpt-5.6-sol"] = (process.env.TRIAGE_MODEL ?? "")
-	.split("/")
-	.filter(Boolean);
 const syncMinutes = Number(process.env.TRIAGE_SYNC_MINUTES ?? 20);
 
 const corpus = new Corpus(join(dataDir, "corpus.json"), Number(process.env.TRIAGE_CORPUS_DAYS ?? 120));
-const triage = new Triage({
-	dataDir,
-	scriptDir,
-	corpus,
-	model: { provider, modelId },
-	thinkingLevel: (process.env.TRIAGE_THINKING ?? "medium") as ModelThinkingLevel,
-	concurrency: Number(process.env.TRIAGE_CONCURRENCY ?? 4),
-	inboxDays: Number(process.env.TRIAGE_INBOX_DAYS ?? 2),
-});
-await triage.open();
 
 const tokenPath = join(dataDir, "token");
 if (!existsSync(tokenPath)) writeFileSync(tokenPath, randomBytes(24).toString("hex"), { mode: 0o600 });
@@ -41,7 +26,6 @@ async function runSync(): Promise<void> {
 		sync.lastCount = await corpus.sync();
 		sync.lastSync = new Date().toISOString();
 		sync.lastError = "";
-		await triage.enqueueInbox();
 	} catch (error) {
 		sync.lastError = error instanceof Error ? error.message : String(error);
 		console.error("sync:", error);
@@ -50,46 +34,11 @@ async function runSync(): Promise<void> {
 	}
 }
 
-async function view() {
-	const state = await triage.state();
-	const items = corpus
-		.all()
-		.filter((issue) => issue.createdAt >= state.inboxSince)
-		.sort((a, b) => b.number - a.number)
-		.map((issue) => {
-			const entry = state.issues[issue.number];
-			const result = entry?.result
-				? {
-						...entry.result,
-						duplicates: entry.result.duplicates.map((dup) => {
-							const other = corpus.get(dup.number);
-							return { ...dup, title: other?.title ?? "", status: other ? issueStatus(other) : "" };
-						}),
-					}
-				: null;
-			return {
-				number: issue.number,
-				title: issue.title,
-				author: issue.author,
-				association: issue.association,
-				status: issueStatus(issue),
-				createdAt: issue.createdAt,
-				body: issue.body.slice(0, 4000),
-				authorStats: corpus.authorStats(issue),
-				triage: entry ? { status: entry.status, error: entry.error, result } : null,
-				decision: entry?.decision ?? null,
-			};
-		});
+function view() {
 	return {
 		repo: REPO,
 		pullRequests: corpus.allPullRequests().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-		model: `${provider}/${modelId}`,
-		inboxSince: state.inboxSince,
-		categories: triage.categories.map(({ name, owner }) => ({ name, owner })),
 		sync,
-		queue: triage.queueSize(),
-		cost: await triage.usageCost(),
-		items,
 	};
 }
 
@@ -124,27 +73,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 	if (req.method === "GET" && url.pathname === "/") {
 		return send(res, 200, readFileSync(join(scriptDir, "ui.html"), "utf8"), "text/html; charset=utf-8");
 	}
-	if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, JSON.stringify(await view()));
+	if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, JSON.stringify(view()));
 	if (req.method === "POST" && url.pathname === "/api/sync") {
 		void runSync();
 		return send(res, 202, "{}");
-	}
-	if (req.method === "POST" && url.pathname === "/api/retriage") {
-		const { number } = await readJson(req);
-		await triage.retriage(Number(number));
-		return send(res, 200, "{}");
-	}
-	if (req.method === "POST" && url.pathname === "/api/decide") {
-		const body = await readJson(req);
-		const priority = body.priority as Priority | null | undefined;
-		const category = body.category as string | null | undefined;
-		if (priority != null && !PRIORITIES.includes(priority)) return send(res, 400, '{"error":"bad priority"}');
-		if (category != null && !triage.categories.some((c) => c.name === category)) {
-			return send(res, 400, '{"error":"bad category"}');
-		}
-		const numbers = Array.isArray(body.numbers) ? body.numbers.map(Number) : [Number(body.number)];
-		for (const number of numbers) await triage.decide(number, { priority, category });
-		return send(res, 200, "{}");
 	}
 	if (req.method === "POST" && url.pathname === "/api/pr-decide") {
 		const body = await readJson(req);
@@ -190,6 +122,6 @@ setInterval(() => void runSync(), syncMinutes * 60_000);
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
 	process.on(signal, () => {
 		server.close();
-		void triage.close().finally(() => process.exit(0));
+		process.exit(0);
 	});
 }
