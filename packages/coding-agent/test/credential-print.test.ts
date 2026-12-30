@@ -1,8 +1,9 @@
 import { InMemoryModelsStore } from "@earendil-works/pi-ai";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parseArgs } from "../src/cli/args.ts";
 import { AuthCommandError, isAuthCommandHelp, parseAuthCommand } from "../src/cli/auth-command.ts";
 import { resolveCredentialForPrint } from "../src/cli/credential-print.ts";
+import { APP_NAME } from "../src/config.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
 import { main } from "../src/main.ts";
@@ -17,6 +18,16 @@ async function createRuntime(credentials: AuthStorage): Promise<ModelRuntime> {
 }
 
 describe("credential print commands", () => {
+	// Provider keys in the developer's environment would make extra providers look configured.
+	beforeEach(() => {
+		for (const name of Object.keys(process.env)) {
+			if (/(_API_KEY|_TOKEN)$/.test(name)) vi.stubEnv(name, "");
+		}
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	test("prints a resolved API key", async () => {
 		const runtime = await createRuntime(AuthStorage.inMemory({ openai: { type: "api_key", key: "test-api-key" } }));
 		const args = parseArgs(["--provider", "openai"]);
@@ -36,6 +47,19 @@ describe("credential print commands", () => {
 		await expect(resolveCredentialForPrint(parseArgs(["--model", "gpt-5.5"]), runtime, "api_key")).resolves.toBe(
 			"openai-test-key",
 		);
+	});
+
+	test("resolves --model without --provider for a key from an environment variable", async () => {
+		// #12667: only auth.json credentials were considered, so env and models.json keys gave "Model not found".
+		vi.stubEnv("OPENAI_API_KEY", "env-test-key");
+		try {
+			const runtime = await createRuntime(AuthStorage.inMemory({}));
+			await expect(
+				resolveCredentialForPrint(parseArgs(["--model", "openai/gpt-5.5"]), runtime, "api_key"),
+			).resolves.toBe("env-test-key");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	test("prints bearer tokens resolved from an Authorization header", async () => {
@@ -89,7 +113,7 @@ describe("credential print commands", () => {
 			const stderr = errorSpy.mock.calls.map(([message]) => String(message)).join("\n");
 			expect(stderr).toContain('Unknown option --credentails for "auth check".');
 			expect(stderr).toContain(
-				'Use "pi --help" or "pi auth check --provider <provider> [--json] [--credentials] [--no-refresh]".',
+				`Use "${APP_NAME} --help" or "${APP_NAME} auth check --provider <provider> [--json] [--credentials] [--no-refresh]".`,
 			);
 			expect(process.exitCode).toBe(1);
 		} finally {
