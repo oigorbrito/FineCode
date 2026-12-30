@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed a cancelled `write` or `edit` leaving its file empty or cut short: `NodeExecutionEnv.writeFile` finishes a write it has started, and an abort before that leaves the file as it was ([#13228](https://github.com/earendil-works/pi/issues/13228))
+
 ### Breaking Changes
 
 - Node.js 25 is no longer accepted: it reached end of life on 2026-06-01. Node.js 26 below 26.15.1 is refused: CVE-2026-143945, a critical JSON.parse vulnerability fixed in 26.15.1. Node.js 22 and 24 are not affected and remain supported.
