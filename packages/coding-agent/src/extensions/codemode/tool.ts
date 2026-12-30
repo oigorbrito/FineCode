@@ -409,6 +409,17 @@ function prepareCodemodeLoadout(loadout: ToolLoadout, options: CodemodeToolOptio
 const DISCOVERY_GLOBALS = /\b(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b/;
 
 /**
+ * What the model's direct call of a tool only scripts reach gets: models make it, since the `codemode` section names
+ * those tools, and "Tool X not found" leaves them retrying blind. An active tool is left out: in a sequential batch,
+ * a call after the one that activated it (`tool_search`) misses it, and the next turn has it.
+ */
+function directCallError(name: string, loadout: ToolLoadout): string | undefined {
+	if (loadout.declared.some((tool) => tool.name === name)) return undefined;
+	if (!loadout.callable.some((tool) => tool.name === name)) return undefined;
+	return `Tool ${name} is not available as a direct tool call: call it from a ${CODEMODE_TOOL_NAME} script, as \`await tools.${toCodemodeIdentifier(name)}(args)\``;
+}
+
+/**
  * The tools a script may call (`ToolDefinition.reachesTools`): every tool when it uses a discovery
  * global, else the words of its source, so `tools.mcp__docs__search` and
  * `tools["mcp__docs__" + name]` both name the `mcp__docs` namespace.
@@ -432,6 +443,7 @@ export function createCodemodeToolDefinition(
 		// Scripts must not start other scripts.
 		exposure: "model-only",
 		prepareLoadout: (loadout) => prepareCodemodeLoadout(loadout, options),
+		directCallError,
 		reachesTools: (input) => getScriptReach(input.code),
 		// Capable models write the script as raw text instead of a JSON-escaped string.
 		constrainedSampling: { type: "grammar", variants: { openai_lark: CODEMODE_SOURCE_GRAMMAR } },

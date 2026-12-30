@@ -68,10 +68,19 @@
 		"yaml": "2.9.0"
 	},
 	"engines": {
-		"node": ">=22.19.0"
+		"node": ">=22.19.0 <25 || >=26.15.1"
 	},
 	"version": "0.0.1",
 	"overrides": {
 		"protobufjs": "7.6.6"
+	},
+	"allowScripts": {
+		"canvas": false,
+		"cpu-features": false,
+		"esbuild": false,
+		"protobufjs": false,
+		"ssh2": false,
+		"workerd": false,
+		"fsevents": false
 	}
 }

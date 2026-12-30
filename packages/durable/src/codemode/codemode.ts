@@ -51,14 +51,16 @@ import { obj, type Static, str } from "@earendil-works/pi-schema";
 import { defineDoc } from "../documents.ts";
 import type { ExecutionEnv } from "../env/index.ts";
 import { errorMessage } from "../errors.ts";
-import { defineExtension, defineTool, section } from "../harness/define.ts";
-import { NestedCallDoc, type ToolTaskInput } from "../harness/tool.ts";
+import { defineExtension, defineTool, hook, section } from "../harness/define.ts";
+import { NestedCallDoc, ToolTask, type ToolTaskInput } from "../harness/tool.ts";
 import type {
 	Extension,
+	HookApi,
 	NestedToolExecutionResult,
 	ToolDiagnostic,
 	ToolExecutionApi,
 	ToolExecutionResult,
+	ToolHookCall,
 	ToolRegistration,
 } from "../harness/types.ts";
 import { rankDocuments } from "../search.ts";
@@ -255,12 +257,13 @@ export function createCodemodeTool(options: CodemodeToolOptions): ToolRegistrati
 }
 
 /**
- * The `codemode` extension: the code mode tool, and the `codemode` prompt section listing the tools scripts can call.
+ * The codemode extension: the code mode tool, the prompt section listing tools scripts can call, and a hint on direct calls.
  */
 export function createCodemodeExtension(options: CodemodeToolOptions): Extension {
 	return defineExtension({
 		name: "codemode",
 		tools: [createCodemodeTool(options), ...(options.models === false ? [] : createModelTools())],
+		hooks: [hook(ToolTask, { afterTool: scriptOnlyHint })],
 		sections: [
 			section("codemode", (input) =>
 				codemodeSection(
@@ -274,6 +277,45 @@ export function createCodemodeExtension(options: CodemodeToolOptions): Extension
 			),
 		],
 	});
+}
+
+/**
+ * A model-issued call of a tool only scripts may call fails with the bare "Tool X is not available": models call such
+ * tools directly, since the codemode section names them, and without saying where the tool is the model retries blind.
+ * Its diagnostic says to call it from a script, while the model is offered code mode and not the tool (a tool installed
+ * during the run is offered by the next request).
+ */
+async function scriptOnlyHint(
+	call: ToolHookCall,
+	result: ToolExecutionResult,
+	api: HookApi,
+	context: Context,
+): Promise<ToolExecutionResult | undefined> {
+	// Every result passes here: the agent is read only for a direct call that failed to resolve.
+	if (call.parent !== undefined || call.name.startsWith(CODEMODE_INTERNAL_PREFIX)) return undefined;
+	const diagnostics = result.diagnostics ?? [];
+	// A result rebuilt from the call's slot ends with the Harness's own diagnostic.
+	const index = diagnostics.findLastIndex((diagnostic) => diagnostic.code === "tool_unavailable");
+	if (index === -1) return undefined;
+	// In an abort handler the agent may not resolve, so the result stays as it is.
+	const agent = await api.agent(context).catch(() => undefined);
+	if (
+		agent === undefined ||
+		!agent.tools.some((tool) => tool.name === CODEMODE_TOOL_NAME) ||
+		agent.tools.some((tool) => tool.name === call.name) ||
+		!agent.callable.some((tool) => tool.name === call.name)
+	) {
+		return undefined;
+	}
+	const message =
+		"Tool " +
+		call.name +
+		" is not available as a direct tool call: call it from a " +
+		CODEMODE_TOOL_NAME +
+		" script, as \x60await tools." +
+		toCodemodeIdentifier(call.name) +
+		"(args)\x60";
+	return { ...result, diagnostics: diagnostics.with(index, { ...diagnostics[index]!, message }) };
 }
 
 /**

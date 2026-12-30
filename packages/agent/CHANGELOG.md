@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+### Breaking Changes
+
+- Node.js 25 is no longer accepted: it reached end of life on 2026-06-01. Node.js 26 below 26.15.1 is refused: CVE-2026-143945, a critical JSON.parse vulnerability fixed in 26.15.1. Node.js 22 and 24 are not affected and remain supported.
+
+
+### Added
+
+- `AgentLoopConfig.missingToolError` (also on `Agent` and `runToolCall()`'s options): the error text of a call naming a tool the loop does not have, instead of `Tool <name> not found`, so an app can say where such a tool is
 
 ## [1.6.0] - 2026-11-20
 

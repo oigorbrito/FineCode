@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed a cancelled `write` or `edit` leaving its file empty or cut short: `NodeExecutionEnv.writeFile` finishes a write it has started, and an abort before that leaves the file as it was ([#13228](https://github.com/earendil-works/pi/issues/13228))
+
 ### Breaking Changes
+
+- Node.js 25 is no longer accepted: it reached end of life on 2026-06-01. Node.js 26 below 26.15.1 is refused: CVE-2026-143945, a critical JSON.parse vulnerability fixed in 26.15.1. Node.js 22 and 24 are not affected and remain supported.
 
 - Tool parks are tagged: `{ kind: "sleep", checkpoint?, until?, signals? }` and `{ kind: "wait", checkpoint?, on, policy }`, flat, in place of `{ sleep: { ... } }` and `{ wait: { ... } }`; a result has no `kind`. An object with another `kind` is an invalid park. Migration: return `{ kind: "sleep", ...sleep }` or `{ kind: "wait", ...wait }`, and tell a park from a result by `returned.kind`.
 - `Wrap` is tagged: `{ kind: "tool", tool, wrap }` or `{ kind: "section", section, wrap }`. Migration: build wraps with `wrapTool()` and `wrapSection()`, or add the `kind`; read the target after checking `wrap.kind`.
@@ -39,6 +45,10 @@
 - Examples 38-46: signals, asking a person, a tool that waits for a webhook, a tool that polls, parallel nested calls, a subagent that waits, an approval gate, a review on yield, and an `afterTools` task that ends the run.
 - `@earendil-works/pi-durable/images/fit` fits the images entering a conversation to its model's limits with any `ImageProcessor`, before they are stored, as the coding agent does: `createFitImagesExtension(processor)` is an `afterTool` hook for the results of every tool the model calls (MCP tools, code mode's `image()`), and `fitImage(bytes, mimeType, limits, processor)` and `fitImages(content, limits, processor)` fit a host's input before it is submitted. An image that cannot be prepared is left out with a note. `imageLimits(model)` (`/tools`) resolves a model's limits as `read` does. Example 47 shows both.
 - `onAbort: "keep"` on an input submission keeps it queued through `Conversation.abort()` and abort cascades, as a failed run keeps its queue under `afterFailedRun: "keep"`: the next input places it and that run answers it. For input its sender cannot take back, such as another agent's message; `Submission.abort()` still withdraws it. The default, `"withdraw"`, settles it `unanswered` with reason `aborted` as before.
+
+### Added
+
+- The durable code-mode extension now replaces the generic unavailable-tool diagnostic on a direct model call of a script-only tool with a `codemode` invocation example, only when the agent offers codemode and the tool is callable from scripts. `HookApi.agent(context)` exposes the resolved agent to hooks for this check.
 
 ### Fixed
 

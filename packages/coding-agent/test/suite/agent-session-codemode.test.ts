@@ -532,6 +532,31 @@ describe("AgentSession codemode tool", () => {
 		expect(text).toContain("Tool calls made before the failure (they are not undone): echo (ok)");
 		expect((result.details as unknown as CodemodeToolDetails).calls.map((call) => call.name)).toEqual(["echo"]);
 	});
+	it("says a tool only scripts reach is callable from a codemode script when the model calls it directly", async () => {
+		const harness = await setup([
+			(pi) => {
+				pi.registerTool({ ...createToolDefinitionFromAgentTool(echoTool), name: "note_add", exposure: "codemode" });
+			},
+		]);
+		const direct = async (name: string) => {
+			harness.setResponses([
+				fauxAssistantMessage([fauxToolCall(name, { text: "a" })], { stopReason: "toolUse" }),
+				fauxAssistantMessage("done"),
+			]);
+			await harness.session.prompt("go");
+			return getToolResult(harness, name).content;
+		};
+		expect(await direct("note_add")).toEqual([
+			{
+				type: "text",
+				text: "Tool note_add is not available as a direct tool call: call it from a codemode script, as `await tools.note_add(args)`",
+			},
+		]);
+		expect(await direct("nope")).toEqual([{ type: "text", text: "Tool nope not found" }]);
+		// Without codemode active, nothing says to call it from a script.
+		harness.session.setActiveToolsByName(["echo"]);
+		expect(await direct("note_add")).toEqual([{ type: "text", text: "Tool note_add not found" }]);
+	});
 });
 
 describe("codemode options and store", () => {
