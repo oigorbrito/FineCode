@@ -60,3 +60,9 @@ Pendente: modelo de ameaça completo.
 - **`innerHTML` no exportador HTML:** mantido por enquanto. O bloqueio do pi-lens (`no-inner-html-js`) foi aceito como risco conhecido até que se decida migrar o exportador para construção de DOM. Essa decisão é reversível e deve ser revista antes de qualquer exportação de sessões não confiáveis.
 - **Correções do Windows:** `format-resume-command` e dois testes de timeout do bash falham só no Windows (caminhos e comportamento do shell); passam no Linux.
 - **Shebang do Bun (`152dcc78f`):** não portado; depende da decisão de manter o fluxo de `update` do FineCode.
+
+## Integração experimental FineCode + Nomos
+
+A integração experimental e opt-in em [integrations/nomos](../integrations/nomos/README.md) conecta eventos de ferramentas do FineCode a um processo Nomos externo via JSON/stdin. O núcleo do Pi não é modificado. O executável é configurado por caminho absoluto; permissões do sistema operacional, integridade do binário, concorrência e configuração da plataforma permanecem limites de confiança distintos. A integração não constitui sandbox ou alegação de maturidade. A execução e verificação dos controles dependem das evidências de CI descritas no documento de integração.
+
+A sessão experimental Nomos encaminha orientação ao prompt do modelo e feedback pós-ferramenta ao resultado da ferramenta. São informações consultivas, não autorização ou isolamento. A [investigação Arena](../integrations/nomos/arena-evidence.md) distingue paridade local e reprodução externa.
